@@ -52,7 +52,7 @@ $env:Path = "$(Join-Path $openJpeg 'bin');$env:Path"
 function Build-Project {
     param([string]$Project, [string[]]$QmakeFlags = @())
     $target = [IO.Path]::GetFileNameWithoutExtension($Project)
-    $directory = New-Item -ItemType Directory -Path (Join-Path $work.FullName $target)
+    $directory = New-Item -ItemType Directory -Path (Join-Path $work.FullName "build-$target")
     Push-Location $directory.FullName
     try {
         $qmakeArgs = @(
@@ -99,6 +99,11 @@ try {
     Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
 }
 
+$header = Get-Content -LiteralPath (Join-Path $repo 'kitsas/versio.h') -Raw
+$version = [regex]::Match($header, '(?m)^#define KITSAS_VERSIO\s+"([^"]+)"').Groups[1].Value
+$build = [regex]::Match($header, '(?m)^#define KITSAS_BUILD\s+"([^"]+)"').Groups[1].Value
+if (!$version -or !$build) { throw 'Could not read the Kitsas version header.' }
+
 # Ensure the deployed executable starts without the Qt SDK on PATH.
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 try {
@@ -108,14 +113,35 @@ try {
         throw 'The deployed application timed out on --version.'
     }
     if ($process.ExitCode -ne 0) { throw "The deployed application failed on startup: $($process.ExitCode)" }
+
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        # Only preconfigure the fresh runner profile. Keep local user settings out of the build.
+        $settingsKey = 'HKCU:\Software\Kitsas oy\Kitsas'
+        New-Item -Path $settingsKey -Force | Out-Null
+        New-ItemProperty -Path $settingsKey -Name 'ViimeksiVersiolla' -Value $version -Force | Out-Null
+        $fixture = Join-Path $work.FullName 'smoke-test.kitsas'
+        $smokeLog = Join-Path $work.FullName 'smoke-test.log'
+        Copy-Item -LiteralPath (Join-Path $repo 'unittest/data/oy.kitsas') -Destination $fixture
+        $smokeArgs = '--api http://127.0.0.1:1 --log "{0}" "{1}"' -f $smokeLog, $fixture
+        $process = Start-Process -FilePath $packagedExe -ArgumentList $smokeArgs -WorkingDirectory $package.FullName -WindowStyle Hidden -PassThru
+        try {
+            $deadline = [DateTime]::UtcNow.AddSeconds(40)
+            do {
+                if ($process.HasExited) { throw "Kitsas exited while opening the fixture: $($process.ExitCode)" }
+                $opened = (Test-Path -LiteralPath $smokeLog) -and
+                    (Select-String -LiteralPath $smokeLog -Pattern '"/init ' -SimpleMatch -Quiet)
+                if (!$opened) { Start-Sleep -Milliseconds 500 }
+            } until ($opened -or [DateTime]::UtcNow -ge $deadline)
+            if (!$opened) { throw 'The local Kitsas database did not reach the SQLite initialization route.' }
+            Write-Host 'Packaged Kitsas opened the upstream SQLite fixture.'
+        } finally {
+            if (!$process.HasExited) { Stop-Process -InputObject $process }
+        }
+    }
 } finally {
     $env:Path = "$qtBin;$toolchainPath"
 }
 
-$header = Get-Content -LiteralPath (Join-Path $repo 'kitsas/versio.h') -Raw
-$version = [regex]::Match($header, '(?m)^#define KITSAS_VERSIO\s+"([^"]+)"').Groups[1].Value
-$build = [regex]::Match($header, '(?m)^#define KITSAS_BUILD\s+"([^"]+)"').Groups[1].Value
-if (!$version -or !$build) { throw 'Could not read the Kitsas version header.' }
 $sha = Invoke-Native 'git.exe' @('-C', $repo, 'rev-parse', 'HEAD')
 $buildId = if ($env:GITHUB_RUN_ID) { "$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" } else { 'local' }
 $qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
