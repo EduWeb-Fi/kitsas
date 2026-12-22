@@ -1,0 +1,135 @@
+# Requires PowerShell 7. All generated files go under OutputDir.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$QtDir,
+    [Parameter(Mandatory)][string]$OutputDir
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$QtDir = (Resolve-Path $QtDir).Path
+$output = New-Item -ItemType Directory -Force -Path $OutputDir
+$work = New-Item -ItemType Directory -Path (Join-Path $output.FullName ([guid]::NewGuid().ToString('N')))
+$package = New-Item -ItemType Directory -Path (Join-Path $work.FullName 'Kitsas')
+
+function Invoke-Native {
+    param([string]$Command, [string[]]$Arguments)
+    & $Command @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "$Command exited with code $LASTEXITCODE" }
+}
+
+$vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio/Installer/vswhere.exe'
+$vs = & $vswhere -latest -version '[17.0,18.0)' -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (!$vs) { throw 'Visual Studio 2022 with the x64 MSVC C++ tools is required.' }
+$vsdev = Join-Path $vs 'Common7/Tools/VsDevCmd.bat'
+$compilerEnvironment = & cmd.exe /d /c ('call "{0}" -no_logo -arch=x64 -host_arch=x64 && set' -f $vsdev)
+if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize the MSVC x64 environment.' }
+foreach ($line in $compilerEnvironment) {
+    if ($line -match '^([^=]+)=(.*)$') {
+        Set-Item -LiteralPath "Env:$($Matches[1])" -Value $Matches[2]
+    }
+}
+
+$qtBin = Join-Path $QtDir 'bin'
+$qmake = Join-Path $qtBin 'qmake.exe'
+$toolchainPath = $env:Path
+$env:Path = "$qtBin;$toolchainPath"
+Invoke-Native $qmake @('-v')
+
+$openJpegZip = Join-Path $work.FullName 'openjpeg.zip'
+$openJpegName = 'openjpeg-v2.5.0-windows-x64'
+Invoke-WebRequest "https://github.com/uclouvain/openjpeg/releases/download/v2.5.0/$openJpegName.zip" -OutFile $openJpegZip
+$expectedHash = '44C72CEA3C4F386E48E5F770131829C3FE6312152EBA170BD602A93EC613E93B'
+if ((Get-FileHash -LiteralPath $openJpegZip -Algorithm SHA256).Hash -ne $expectedHash) {
+    throw 'OpenJPEG ZIP checksum mismatch.'
+}
+Expand-Archive -LiteralPath $openJpegZip -DestinationPath $work.FullName
+$openJpeg = Join-Path $work.FullName $openJpegName
+$openJpegQmake = $openJpeg.Replace('\', '/')
+$openJpegFlags = @(('LIBS+=-L"{0}/lib"' -f $openJpegQmake), ('INCLUDEPATH+="{0}/include/openjpeg-2.5"' -f $openJpegQmake))
+$env:Path = "$(Join-Path $openJpeg 'bin');$env:Path"
+
+function Build-Project {
+    param([string]$Project, [string[]]$QmakeFlags = @())
+    $target = [IO.Path]::GetFileNameWithoutExtension($Project)
+    $directory = New-Item -ItemType Directory -Path (Join-Path $work.FullName $target)
+    Push-Location $directory.FullName
+    try {
+        $qmakeArgs = @(
+            '-spec', 'win32-msvc', (Join-Path $repo $Project), '-after',
+            'CONFIG-=debug debug_and_release', 'CONFIG+=release c++17',
+            'QMAKE_CXXFLAGS+=/utf-8'
+        ) + $QmakeFlags
+        Invoke-Native $qmake $qmakeArgs | Out-Host
+        Invoke-Native 'nmake.exe' @('/NOLOGO') | Out-Host
+        $exe = Get-ChildItem -LiteralPath $directory.FullName -Recurse -Filter "$target.exe"
+        if (@($exe).Count -ne 1) { throw "Expected one $target.exe in $directory." }
+        return $exe.FullName
+    } finally {
+        Pop-Location
+    }
+}
+
+$app = Build-Project 'kitsas/kitsas.pro' $openJpegFlags
+Copy-Item -LiteralPath $app -Destination $package.FullName
+$packagedExe = Join-Path $package.FullName 'kitsas.exe'
+Invoke-Native (Join-Path $qtBin 'windeployqt.exe') @(
+    '--release', '--no-compiler-runtime', '--dir', $package.FullName, $packagedExe
+)
+Copy-Item -LiteralPath (Join-Path $openJpeg 'bin/openjp2.dll') -Destination $package.FullName
+$crt = Join-Path $env:VCToolsRedistDir 'x64/Microsoft.VC143.CRT'
+Get-ChildItem -LiteralPath $crt -Filter '*.dll' | Copy-Item -Destination $package.FullName
+
+foreach ($file in @('platforms/qwindows.dll', 'sqldrivers/qsqlite.dll', 'vcruntime140.dll', 'QtWebEngineProcess.exe', 'resources/qtwebengine_resources.pak')) {
+    if (!(Test-Path -LiteralPath (Join-Path $package.FullName $file))) {
+        throw "Deployment is missing $file."
+    }
+}
+Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $package.FullName
+
+# Run the upstream QtTest projects with Qt 6-compatible declarations.
+$env:QT_QPA_PLATFORM = 'offscreen'
+try {
+    foreach ($test in @('eurotest', 'tositerivitesti', 'viitetesti', 'ValidatorTest', 'KieliTesti', 'code128testi', 'laskuviivakoodi')) {
+        $flags = if ($test -eq 'laskuviivakoodi') { $openJpegFlags } else { @() }
+        $testExe = Build-Project "unittest/$test/$test.pro" $flags
+        Invoke-Native $testExe @()
+    }
+} finally {
+    Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+}
+
+# Ensure the deployed executable starts without the Qt SDK on PATH.
+$env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+try {
+    $process = Start-Process -FilePath $packagedExe -ArgumentList '--version' -WorkingDirectory $package.FullName -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(15000)) {
+        Stop-Process -InputObject $process
+        throw 'The deployed application timed out on --version.'
+    }
+    if ($process.ExitCode -ne 0) { throw "The deployed application failed on startup: $($process.ExitCode)" }
+} finally {
+    $env:Path = "$qtBin;$toolchainPath"
+}
+
+$header = Get-Content -LiteralPath (Join-Path $repo 'kitsas/versio.h') -Raw
+$version = [regex]::Match($header, '(?m)^#define KITSAS_VERSIO\s+"([^"]+)"').Groups[1].Value
+$build = [regex]::Match($header, '(?m)^#define KITSAS_BUILD\s+"([^"]+)"').Groups[1].Value
+if (!$version -or !$build) { throw 'Could not read the Kitsas version header.' }
+$sha = Invoke-Native 'git.exe' @('-C', $repo, 'rev-parse', 'HEAD')
+$buildId = if ($env:GITHUB_RUN_ID) { "$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" } else { 'local' }
+$qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
+@(
+    "Kitsas version: $version $build"
+    'Upstream baseline: 7ac5560d3f177d3a9b243b96c31520b955c6beb9'
+    "Kitsas-EW build: $buildId"
+    "Source commit: $sha"
+    "Qt version: $qtVersion"
+    "MSVC tools: $env:VCToolsVersion"
+    "Windows SDK: $env:WindowsSDKVersion"
+    'OpenJPEG: 2.5.0'
+) | Set-Content -LiteralPath (Join-Path $package.FullName 'BUILD-INFO.txt') -Encoding utf8
+
+$zip = Join-Path $output.FullName "Kitsas-EW-$version-$($sha.Substring(0, 12))-$buildId-windows-x64.zip"
+Compress-Archive -LiteralPath $package.FullName -DestinationPath $zip
+Write-Host "Packaged $zip"
