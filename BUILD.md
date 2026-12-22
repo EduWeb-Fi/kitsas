@@ -1,0 +1,38 @@
+# Windows x64 build
+
+The baseline is Kitsas 5.12 A at upstream commit `7ac5560d3f177d3a9b243b96c31520b955c6beb9`. The workflow adds build and packaging files without altering the application source. Build results are specific to the source commit and GitHub Actions run shown in the artifact's `BUILD-INFO.txt`.
+
+## GitHub Actions
+
+Open **Actions → Windows x64 build** in the fork. Pushing a branch or tag starts a run. **Run workflow** becomes available once the workflow is present on the default branch. Download **kitsas-windows-x64** from the completed run and extract the contained release ZIP. Start `Kitsas\kitsas.exe` from the extracted folder.
+
+The workflow uses the `windows-2022` x64 hosted image with Visual Studio 2022 and the Windows SDK. It installs Qt 6.8.3 with QMake, uses a pinned Python and aqtinstall version, and checks the OpenJPEG download against a recorded SHA-256 digest. GitHub updates the runner image's compiler and SDK servicing versions. The package records the actual compiler tools and SDK versions, so this procedure reproduces the toolchain family and inputs without promising byte-identical outputs.
+
+## Source requirements
+
+| Component | Source evidence and baseline choice |
+| --- | --- |
+| Qt | The README gives Qt 6.4 as the minimum and 6.8 for all features. The baseline uses Qt 6.8.3 MSVC 2022 x64. `kitsas/kitsas.pri` requests Gui, Widgets, SQL, PrintSupport, Network, SVG, XML, PDF, PDF Widgets, WebEngine Widgets, Core5Compat and SVG Widgets. Qt WebEngine also uses its Qt Quick, Positioning and WebChannel dependencies. Qt Test is used by the test projects. [Qt 6.8 Windows support](https://doc.qt.io/qt-6.8/windows.html) |
+| C++ | Source projects declare `c++14`. The Qt 6 CI invocation selects C++17 and uses the MSVC x64 toolchain compatible with the official Qt WebEngine binaries. |
+| OpenJPEG and Windows SDK | The Windows QMake scope of `kitsas/kitsas.pro` links `openjp2` and `bcrypt`. It hardcodes a relative SDK directory for OpenJPEG. The script passes the pinned release's import library path to QMake. `bcrypt` comes from the Windows SDK. [OpenJPEG 2.5.0 release](https://github.com/uclouvain/openjpeg/releases/tag/v2.5.0) |
+| libzip and Poppler | The upstream app enables `USE_ZIPLIB` and `-lzip` on Linux. The Windows entries are commented out. Poppler Qt 5 appears in older test project declarations. The native Windows application uses Qt PDF, and the baseline preserves the upstream Windows feature set. |
+| Packaging | `windeployqt --release` gathers Qt DLLs, plugins and WebEngine resources. The script stages the x64 MSVC runtime and OpenJPEG DLL. Upstream's `kaanna-Windows.sh` and `kaanna-mxe.sh` use older 32-bit MXE cross-build recipes. No installer project was found in the reviewed tree. The baseline ships a ZIP. [Qt Windows deployment guide](https://doc.qt.io/qt-6.8/windows-deployment.html) |
+
+## Reproduce locally if needed
+
+On a build machine with Visual Studio 2022 x64 C++ tools, Windows SDK, PowerShell 7 and Python 3.12, use the same Qt installation and script as CI. Opening the shipped ZIP on Windows 11 needs none of these build tools.
+
+```powershell
+python -m pip install aqtinstall==3.3.0
+python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir "$env:TEMP\Qt" --modules qt5compat qtpositioning qtwebchannel qtwebengine qtpdf
+.\.github\scripts\windows-build.ps1 -QtDir "$env:TEMP\Qt\6.8.3\msvc2022_64" -OutputDir "$env:TEMP\kitsas-package"
+```
+
+Builds occur in a fresh subdirectory of the output path. The script checks the package for the Windows platform and QSQLITE plugins, WebEngine subprocess and resources, and the MSVC runtime. It also starts the packaged executable with `--version` using a minimal PATH. The normal launch and local database checks below are the functional acceptance criteria.
+
+## Verification and troubleshooting
+
+- The Windows job targets seven upstream Qt Test programs. `AlvLaskelmaTesti` and `testit` retain older Poppler Qt 5 declarations. A separate Qt 6 test-project cleanup is required before counting them as executed. The standalone PDF and statement utilities use their own project files and inputs.
+- For a Windows 11 desktop check, copy `unittest/data/oy.kitsas` to a temporary folder. Open the copy with the unpacked application. The fixture is named **Testi Oy**, uses SQLite schema 24 and passes SQLite `quick_check`. Check that a ledger or report displays data. For migration verification, use a separate older synthetic file, accept the in-app upgrade, reopen it, and compare postings and balances. Do not open live accounting files during verification.
+- A QMake unknown-module error usually indicates a different Qt kit or missing `qtwebengine` or `qtpdf` extensions. Check `qmake -v` and kit architecture. A missing `openjp2.lib` error points to the archive or QMake search path. Inspect the first compilation or link error before the downstream `nmake` failure.
+- For startup errors, run from an extracted ZIP with its directory layout intact. `QT_DEBUG_PLUGINS=1` can help diagnose missing or incompatible Qt plugins locally. If SQLite is unavailable, first check `sqldrivers\qsqlite.dll`. If the embedded viewer fails, check `QtWebEngineProcess.exe`, `resources` and `translations\qtwebengine_locales`.
