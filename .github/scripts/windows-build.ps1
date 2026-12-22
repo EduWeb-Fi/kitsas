@@ -49,6 +49,16 @@ $openJpegQmake = $openJpeg.Replace('\', '/')
 $openJpegFlags = @(('LIBS+=-L"{0}/lib"' -f $openJpegQmake), ('INCLUDEPATH+="{0}/include/openjpeg-2.5"' -f $openJpegQmake))
 $env:Path = "$(Join-Path $openJpeg 'bin');$env:Path"
 
+$jomZip = Join-Path $work.FullName 'jom.zip'
+$jomDir = Join-Path $work.FullName 'jom'
+Invoke-WebRequest 'https://download.qt.io/official_releases/jom/jom_1_1_4.zip' -OutFile $jomZip
+if ((Get-FileHash -LiteralPath $jomZip -Algorithm SHA256).Hash -ne 'D533C1EF49214229681E90196ED2094691E8C4A0A0BEF0B2C901DEBCB562682B') {
+    throw 'jom ZIP checksum mismatch.'
+}
+Expand-Archive -LiteralPath $jomZip -DestinationPath $jomDir
+$jom = Join-Path $jomDir 'jom.exe'
+$parallelJobs = [Math]::Min(4, [Environment]::ProcessorCount).ToString()
+
 function Build-Project {
     param([string]$Project, [string[]]$QmakeFlags = @())
     $target = [IO.Path]::GetFileNameWithoutExtension($Project)
@@ -61,7 +71,7 @@ function Build-Project {
             'QMAKE_CXXFLAGS+=/utf-8'
         ) + $QmakeFlags
         Invoke-Native $qmake $qmakeArgs | Out-Host
-        Invoke-Native 'nmake.exe' @('/NOLOGO') | Out-Host
+        Invoke-Native $jom @('/NOLOGO', '-j', $parallelJobs) | Out-Host
         $exe = Get-ChildItem -LiteralPath $directory.FullName -Recurse -Filter "$target.exe"
         if (@($exe).Count -ne 1) { throw "Expected one $target.exe in $directory." }
         return $exe.FullName
@@ -107,12 +117,16 @@ if (!$version -or !$build) { throw 'Could not read the Kitsas version header.' }
 # Ensure the deployed executable starts without the Qt SDK on PATH.
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
 try {
-    $process = Start-Process -FilePath $packagedExe -ArgumentList '--version' -WorkingDirectory $package.FullName -WindowStyle Hidden -PassThru
+    $versionOutput = Join-Path $work.FullName 'version.txt'
+    $process = Start-Process -FilePath $packagedExe -ArgumentList '--version' -WorkingDirectory $package.FullName -WindowStyle Hidden -RedirectStandardOutput $versionOutput -PassThru
     if (!$process.WaitForExit(15000)) {
         Stop-Process -InputObject $process
         throw 'The deployed application timed out on --version.'
     }
     if ($process.ExitCode -ne 0) { throw "The deployed application failed on startup: $($process.ExitCode)" }
+    if (!(Select-String -LiteralPath $versionOutput -SimpleMatch -Pattern $version -Quiet)) {
+        throw 'The packaged executable did not report the expected Kitsas version.'
+    }
 
     if ($env:GITHUB_ACTIONS -eq 'true') {
         # Only preconfigure the fresh runner profile. Keep local user settings out of the build.
@@ -154,6 +168,7 @@ $qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
     "MSVC tools: $env:VCToolsVersion"
     "Windows SDK: $env:WindowsSDKVersion"
     'OpenJPEG: 2.5.0'
+    'jom: 1.1.4'
 ) | Set-Content -LiteralPath (Join-Path $package.FullName 'BUILD-INFO.txt') -Encoding utf8
 
 $zip = Join-Path $output.FullName "Kitsas-EW-$version-$($sha.Substring(0, 12))-$buildId-windows-x64.zip"
