@@ -28,7 +28,7 @@ python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir "$e
 .\.github\scripts\windows-build.ps1 -QtDir "$env:TEMP\Qt\6.8.3\msvc2022_64" -OutputDir "$env:TEMP\kitsas-package"
 ```
 
-Builds occur in a fresh subdirectory of the output path. The script checks the package for the Windows platform and QSQLITE plugins, WebEngine subprocess and resources, and the MSVC runtime. It also starts the packaged executable with `--version` using a minimal PATH. The normal launch and local database checks below are the functional acceptance criteria.
+Builds occur in a fresh subdirectory of the output path. The script checks the package for the Windows platform and QSQLITE plugins, WebEngine subprocess and resources, and the MSVC runtime. It starts the packaged executable with `--version` using a minimal PATH. On the hosted runner it also starts the normal application with a copy of the upstream database fixture and checks that the app reaches its local SQLite initialization route. The additional Windows 11 desktop and reporting checks below cover interactive use.
 
 ## Verification and troubleshooting
 
