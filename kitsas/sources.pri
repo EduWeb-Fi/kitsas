@@ -1,3 +1,9 @@
+win32 {
+    include(finvoice/finvoice.pri)
+    SOURCES += $$PWD/finvoice/vienti.cpp
+    HEADERS += $$PWD/finvoice/vienti.h
+}
+
 SOURCES += \
     $$PWD/aloitussivu/aloitusbrowser.cpp \
     $$PWD/aloitussivu/aloitusinfo.cpp \

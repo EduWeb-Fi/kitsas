@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$QtDir,
-    [Parameter(Mandatory)][string]$OutputDir
+    [Parameter(Mandatory)][string]$OutputDir,
+    [switch]$FinvoiceOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +79,15 @@ function Build-Project {
     } finally {
         Pop-Location
     }
+}
+
+if ((Get-FileHash -LiteralPath (Join-Path $repo 'kitsas/finvoice/Finvoice3.0.xsd')).Hash -ne '03BA971B4EEB002E06E7D503A89ED58B67CF0516284B206BF25F664799D3B4C8') {
+    throw 'Unexpected Finvoice 3.0 schema revision.'
+}
+if ($FinvoiceOnly) {
+    $codec = Build-Project 'unittest/finvoice/finvoice.pro'
+    Invoke-Native $codec @()
+    return
 }
 
 $app = Build-Project 'kitsas/kitsas.pro' $openJpegFlags
