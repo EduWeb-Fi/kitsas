@@ -7,9 +7,9 @@ The public fork is `EduWeb-Fi/kitsas`. The reference upstream is `https://github
 1. Check that `origin` points to the fork and `upstream` points to `artoh/kitupiikki`. Add the upstream remote if it is absent.
 2. Fetch upstream branches and tags. Choose the published tag or exact reviewed source commit. Check the source version, dependency and schema changes before merging.
 3. Create a new integration branch from the fork's current development branch and merge the selected upstream ref there. Preserve the upstream merge history. Resolve conflicts at the smallest relevant seam, especially the QMake project, delivery selector, settings and local voucher persistence.
-4. Update the upstream revision recorded by the Windows build script and the corresponding review notes. Leave the application's upstream version header to the upstream release unless changing the in-app branding is part of the release.
+4. Update the upstream revision recorded by the Windows build script and the corresponding review notes. Keep the version and build in `kitsas/versio.h` aligned with upstream. Set the custom revision in `kitsas/ewversio.h`. The display version combines them as `5.12 EW 0.1` for Kitsas 5.12 and EW revision 0.1.
 5. Run Windows CI and verify a packaged launch, current and older fixture database copies, sales and purchase ledgers, representative reports, VAT and the enabled independent operator flows. Exercise retries and database switching with fake or sandbox data.
-6. Review and merge the integration branch. Apply a distinct custom release tag such as `kitsas-ew/5.12.1-ew.1` to the reviewed merge. Retain the ZIP and its build information. Update the upstream revision used for the next source assessment.
+6. Review and merge the integration branch. Apply a distinct custom release tag such as `kitsas-ew/5.12-ew.0.1` to the reviewed merge. Retain the ZIP and its build information. Update the upstream revision used for the next source assessment.
 
 ```powershell
 git remote -v

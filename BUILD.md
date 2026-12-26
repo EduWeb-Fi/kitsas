@@ -2,6 +2,8 @@
 
 The baseline is Kitsas 5.12 A at upstream commit `7ac5560d3f177d3a9b243b96c31520b955c6beb9`. Build results are specific to the source commit and GitHub Actions run shown in the artifact's `BUILD-INFO.txt`.
 
+The Windows package verifies the combined version reported by `kitsas.exe --version`. For `5.12 EW 0.1`, the ZIP name starts with `Kitsas-EW-5.12-ew.0.1-`. The package records the upstream version and build, the combined display version, the source commit and the CI run separately.
+
 ## GitHub Actions
 
 Open **Actions → Windows x64 build** in the fork. Pushing a branch or tag starts a run. **Run workflow** becomes available once the workflow is present on the default branch. Download **kitsas-windows-x64** from the completed run and extract the contained release ZIP. Start `Kitsas\kitsas.exe` from the extracted folder.

@@ -278,7 +278,7 @@ void LoginService::kirjauduttu(PilviKayttaja kayttaja)
 void LoginService::auth(QVariantMap map)
 {
     map.insert("application", qApp->applicationName());
-    map.insert("version", qApp->applicationVersion());
+    map.insert("version", QStringLiteral(KITSAS_VERSIO));
     map.insert("build", KITSAS_BUILD);
     map.insert("os", QSysInfo::prettyProductName());
 

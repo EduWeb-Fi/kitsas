@@ -33,7 +33,7 @@ void PaivitysInfo::pyydaInfo()
         tilasto.insert("lastasked", kp()->settings()->value("TilastoPaivitetty").toDate());
     }
     tilasto.insert("application", qApp->applicationName());
-    tilasto.insert("version", qApp->applicationVersion());
+    tilasto.insert("version", QStringLiteral(KITSAS_VERSIO));
     tilasto.insert("build", KITSAS_BUILD);
     tilasto.insert("os", QSysInfo::prettyProductName());
     tilasto.insert("language", Kielet::instanssi()->uiKieli());

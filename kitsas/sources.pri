@@ -852,6 +852,7 @@ HEADERS += \
     arkisto/budjettidlg.h \
     arkisto/budjettikohdennusproxy.h \
     versio.h \
+    ewversio.h \
     raportti/budjettivertailu.h \
     alv/alvilmoitusdialog.h \
     alv/alvilmoitustenmodel.h \

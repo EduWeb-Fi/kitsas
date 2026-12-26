@@ -26,7 +26,7 @@
 #include "sqlite/sqlitemodel.h"
 
 #include "kitupiikkiikkuna.h"
-#include "versio.h"
+#include "ewversio.h"
 #include "kieli/kielet.h"
 
 #include <QDebug>
@@ -50,7 +50,7 @@
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
-    a.setApplicationVersion(KITSAS_VERSIO);
+    a.setApplicationVersion(KITSAS_EW_DISPLAY_VERSION);
     a.setOrganizationDomain("kitsas.fi");
     a.setOrganizationName("Kitsas oy");
 

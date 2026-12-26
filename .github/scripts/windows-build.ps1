@@ -147,7 +147,10 @@ try {
 $header = Get-Content -LiteralPath (Join-Path $repo 'kitsas/versio.h') -Raw
 $version = [regex]::Match($header, '(?m)^#define KITSAS_VERSIO\s+"([^"]+)"').Groups[1].Value
 $build = [regex]::Match($header, '(?m)^#define KITSAS_BUILD\s+"([^"]+)"').Groups[1].Value
-if (!$version -or !$build) { throw 'Could not read the Kitsas version header.' }
+$ewHeader = Get-Content -LiteralPath (Join-Path $repo 'kitsas/ewversio.h') -Raw
+$ewVersion = [regex]::Match($ewHeader, '(?m)^#define KITSAS_EW_VERSION\s+"([^"]+)"').Groups[1].Value
+if (!$version -or !$build -or !$ewVersion) { throw 'Could not read the Kitsas and EW version headers.' }
+$displayVersion = "$version EW $ewVersion"
 
 # Ensure the deployed executable starts without the Qt SDK on PATH.
 $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -159,15 +162,15 @@ try {
         throw 'The deployed application timed out on --version.'
     }
     if ($process.ExitCode -ne 0) { throw "The deployed application failed on startup: $($process.ExitCode)" }
-    if (!(Select-String -LiteralPath $versionOutput -SimpleMatch -Pattern $version -Quiet)) {
-        throw 'The packaged executable did not report the expected Kitsas version.'
+    if (!(Select-String -LiteralPath $versionOutput -SimpleMatch -Pattern $displayVersion -Quiet)) {
+        throw "The packaged executable did not report $displayVersion."
     }
 
     if ($env:GITHUB_ACTIONS -eq 'true') {
         # Only preconfigure the fresh runner profile. Keep local user settings out of the build.
         $settingsKey = 'HKCU:\Software\Kitsas oy\Kitsas'
         New-Item -Path $settingsKey -Force | Out-Null
-        New-ItemProperty -Path $settingsKey -Name 'ViimeksiVersiolla' -Value $version -Force | Out-Null
+        New-ItemProperty -Path $settingsKey -Name 'ViimeksiVersiolla' -Value $displayVersion -Force | Out-Null
         $fixture = Join-Path $work.FullName 'smoke-test.kitsas'
         $smokeLog = Join-Path $work.FullName 'smoke-test.log'
         Copy-Item -LiteralPath (Join-Path $repo 'unittest/data/oy.kitsas') -Destination $fixture
@@ -195,7 +198,8 @@ $sha = Invoke-Native 'git.exe' @('-C', $repo, 'rev-parse', 'HEAD')
 $buildId = if ($env:GITHUB_RUN_ID) { "$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" } else { 'local' }
 $qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
 @(
-    "Kitsas version: $version $build"
+    "Kitsas-EW version: $displayVersion"
+    "Upstream Kitsas version: $version $build"
     'Upstream baseline: 7ac5560d3f177d3a9b243b96c31520b955c6beb9'
     "Kitsas-EW build: $buildId"
     "Source commit: $sha"
@@ -207,6 +211,6 @@ $qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
     'miniz: 3.1.2'
 ) | Set-Content -LiteralPath (Join-Path $package.FullName 'BUILD-INFO.txt') -Encoding utf8
 
-$zip = Join-Path $output.FullName "Kitsas-EW-$version-$($sha.Substring(0, 12))-$buildId-windows-x64.zip"
+$zip = Join-Path $output.FullName "Kitsas-EW-$version-ew.$ewVersion-$($sha.Substring(0, 12))-$buildId-windows-x64.zip"
 Compress-Archive -LiteralPath $package.FullName -DestinationPath $zip
 Write-Host "Packaged $zip"
