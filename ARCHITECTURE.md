@@ -36,3 +36,11 @@ No Finvoice serializer, Finvoice schema validator, local Finvoice importer, or d
 QMake uses `kitsas/kitsas.pro`, `kitsas.pri`, `sources.pri` and `pdftuonti.pri`. The root `kitsasproject.pro` groups the application and Qt Test targets. See [BUILD.md](BUILD.md) for modules, native Windows dependencies, testing and packaging.
 
 The focused Qt Test targets cover Finnish reference numbers, IBAN and other validation, currency arithmetic, invoice rows, multilingual values, Code 128 and invoice barcodes. `AlvLaskelmaTesti` and `testit/testit.pro` cover additional VAT and accounting/import areas and contain older build declarations. The PDF and statement test utilities have separate project files. `unittest/data/oy.kitsas` is a checked-in database fixture. No standalone Finvoice or operator test project was found.
+
+## Offline file integration seams
+
+The sales list in laskutus/laskulistawidget.cpp can load a saved Tosite by ID without calling LaskunToimittaja. Its delivery queue calls tallennaLasku(LAHETETAAN) and may mark the voucher sent. Keep file export separate. Read Lasku, TositeRivit and organization settings, including OvtTunnus and Operaattori. Reuse LaskunTulostaja::pdf for a later ZIP. Existing VerkkolaskuMaaritys invokes hosted account setup and its settings page is subscription-gated.
+
+The attachment path in liite/liitteetmodel.cpp checks subscription and XML prefixes before delegating to hosted /tojson. Use a new local file reader before creating a purchase draft. The existing TositeRoute transaction links previously created attachments. Verify staging and rollback before implementing atomic import and persistent deduplication.
+
+Historical upstream kitupiikki/laskutus/finvoice.cpp at a55b661d used QXmlStreamWriter for Finvoice 2.01 and libzip with 16-bit length casts. Reuse the XML approach with the official 3.0 ordering and modern Qt. Keep full-sized byte counts for ZIP support. Test the historical ordering, amount, date and empty tax-row problems listed in issue #1.
