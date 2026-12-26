@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "finvoice/finvoice.h"
 #include "kitsas.h"
+#include "laskutus/viitenumero.h"
+#include <QFile>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class FinvoiceTest : public QObject
@@ -39,6 +42,52 @@ private slots:
         QVERIFY(tulos.xml.contains("25,5</RowVatRatePercent>"));
         QVERIFY(tulos.xml.contains("10,00</RowDiscountAmount>"));
         QVERIFY(!tulos.xml.contains("SOAP"));
+    }
+
+    void tiedostovienti()
+    {
+        QTemporaryDir kansio;
+        QVERIFY(kansio.isValid());
+        auto tiedot = lasku();
+        tiedot.viite = ViiteNumero(tiedot.viite).rfviite().remove(' ');
+        QCOMPARE(tiedot.viite, QString("RF111232"));
+        const auto tulos = Finvoice::kirjoita(tiedot);
+        QVERIFY2(tulos.virhe.isEmpty(), qPrintable(tulos.virhe));
+        const QString polku = kansio.filePath("lasku-1001.xml");
+        QVERIFY(Finvoice::tallennaXml(polku, tulos.xml).isEmpty());
+        QFile tiedosto(polku);
+        QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+        const auto xml = tiedosto.readAll();
+        tiedosto.close();
+        QCOMPARE(xml, tulos.xml);
+        QVERIFY(Finvoice::tarkistaSkeema(xml).isEmpty());
+        QVERIFY(xml.contains("IdentificationSchemeName=\"ISO\">" + tiedot.viite.toUtf8()));
+        QVERIFY(xml.contains("20260101</InvoiceDate>"));
+        QVERIFY(xml.contains("124,35</EpiInstructedAmount>"));
+        QVERIFY(!Finvoice::tallennaXml(polku, {}).isEmpty());
+        QVERIFY(!Finvoice::tallennaXml(kansio.filePath("puuttuu/lasku.xml"), xml).isEmpty());
+        QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+        QCOMPARE(tiedosto.readAll(), xml);
+    }
+
+    void veroryhmanPyoristys()
+    {
+        auto tiedot = lasku();
+        const Finvoice::Rivi rivi{"Testi", {}, "kpl", "C62", 1, 0.01, 0, Euro(),
+                                  AlvKoodi::MYYNNIT_NETTO, 25.5, Euro(1), Euro(1)};
+        tiedot.rivit = {rivi, rivi};
+        tiedot.summa = Euro(3);
+        const auto tulos = Finvoice::kirjoita(tiedot);
+        QVERIFY2(tulos.virhe.isEmpty(), qPrintable(tulos.virhe));
+        QVERIFY(tulos.xml.contains("0,01</InvoiceTotalVatAmount>"));
+        QVERIFY(tulos.xml.contains("0,01</RowVatAmount>"));
+        QVERIFY(tulos.xml.contains("0,02</RowAmount>"));
+        QCOMPARE(tiedot.rivit.last().brutto.cents(), 1LL);
+        tiedot.bruttoperuste = true;
+        tiedot.summa = Euro(2);
+        const auto brutto = Finvoice::kirjoita(tiedot);
+        QVERIFY2(brutto.virhe.isEmpty(), qPrintable(brutto.virhe));
+        QVERIFY(brutto.xml.contains("0,00</InvoiceTotalVatAmount>"));
     }
 
     void hyvitys()

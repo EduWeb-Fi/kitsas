@@ -6,6 +6,7 @@
 #include "model/tosite.h"
 #include "model/tositerivit.h"
 #include "sqlite/sqlitemodel.h"
+#include "validator/viitevalidator.h"
 #include <QCryptographicHash>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -16,7 +17,6 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QSettings>
 
 namespace Finvoice {
@@ -53,6 +53,9 @@ Laskutiedot laskutiedot(Tosite &tosite)
     tiedot.paiva = tosite.laskupvm();
     tiedot.erapaiva = tosite.erapvm();
     tiedot.viite = QString(tosite.viite()).remove(' ');
+    if (asetukset->onko(AsetusModel::LaskuRF) && !tiedot.viite.startsWith("RF")
+        && ViiteValidator::kelpaako(tiedot.viite))
+        tiedot.viite = ViiteNumero(tiedot.viite).rfviite().remove(' ');
     tiedot.tilausnumero = lasku.tilausNumero();
     tiedot.asiakasViite = lasku.asiakasViite();
     tiedot.hyvitys = tosite.tyyppi() == TositeTyyppi::HYVITYSLASKU;
@@ -60,6 +63,7 @@ Laskutiedot laskutiedot(Tosite &tosite)
         tiedot.alkuperainen = QString::number(lasku.alkuperaisNumero());
     tiedot.alkuperainenPaiva = lasku.alkuperaisPvm();
     tiedot.summa = lasku.summa();
+    tiedot.bruttoperuste = lasku.riviTyyppi() != Lasku::NETTORIVIT;
 
     const auto tilit = asetukset->asetus(AsetusModel::LaskuIbanit).split(',', Qt::SkipEmptyParts);
     tiedot.iban = lasku.iban();
@@ -77,7 +81,8 @@ Laskutiedot laskutiedot(Tosite &tosite)
         tiedot.rivit.append({rivi.nimike(), rivi.kuvaus(), rivi.yksikko(), rivi.unKoodi(),
                              rivi.myyntiKpl(), rivi.aNetto(), rivi.aleProsentti(),
                              Euro::fromDouble(rivi.laskennallinenEuroAlennus()), rivi.alvkoodi(),
-                             rivi.alvProsentti(), netto, rivi.bruttoYhteensa()});
+                             rivi.alvProsentti(), netto, tiedot.bruttoperuste
+                                 ? rivi.bruttoYhteensa() : netto + netto * (rivi.alvProsentti() / 100.0)});
     }
     return tiedot;
 }
@@ -128,9 +133,9 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
         hakemisto.filePath("lasku-" + nimi + ".xml"), "Finvoice (*.xml)");
     if (kohde.isEmpty() || !paikallinen(uid, polku))
         return;
-    QSaveFile tiedosto(kohde);
-    if (!tiedosto.open(QIODevice::WriteOnly) || tiedosto.write(tulos.xml) != tulos.xml.size() || !tiedosto.commit()) {
-        QMessageBox::warning(ikkuna, "Finvoice", "Tiedoston tallentaminen epäonnistui. " + tiedosto.errorString());
+    const QString virhe = tallennaXml(kohde, tulos.xml);
+    if (!virhe.isEmpty()) {
+        QMessageBox::warning(ikkuna, "Finvoice", virhe);
         return;
     }
     asetukset->setValue(avain + "Osoite", tiedot.myyja.osoite);

@@ -86,7 +86,12 @@ if ((Get-FileHash -LiteralPath (Join-Path $repo 'kitsas/finvoice/Finvoice3.0.xsd
 }
 if ($FinvoiceOnly) {
     $codec = Build-Project 'unittest/finvoice/finvoice.pro'
-    Invoke-Native $codec @()
+    $results = Join-Path $work.FullName 'finvoice-tests.txt'
+    Invoke-Native $codec @('-o', "$results,txt")
+    Get-Content -LiteralPath $results
+    if (!(Select-String -LiteralPath $results -Pattern 'PASS\s+: FinvoiceTest::tiedostovienti\(' -Quiet)) {
+        throw 'The Finvoice file export test did not report a pass.'
+    }
     return
 }
 

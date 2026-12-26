@@ -6,6 +6,7 @@ include(../../kitsas/finvoice/finvoice.pri)
 SOURCES += tst_finvoice.cpp \
     ../../kitsas/model/euro.cpp \
     ../../kitsas/laskutus/iban.cpp \
+    ../../kitsas/laskutus/viitenumero.cpp \
     ../../kitsas/validator/ibanvalidator.cpp \
     ../../kitsas/validator/viitevalidator.cpp \
     ../../kitsas/validator/ytunnusvalidator.cpp

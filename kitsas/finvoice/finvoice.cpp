@@ -8,8 +8,10 @@
 #include <QDateTime>
 #include <QMap>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QXmlStreamWriter>
 #include <cmath>
+#include <utility>
 
 namespace Finvoice {
 namespace {
@@ -118,6 +120,16 @@ void kirjoitaRivi(QXmlStreamWriter &xml, const Rivi &rivi)
 }
 }
 
+QString tallennaXml(const QString &polku, const QByteArray &xml)
+{
+    if (xml.isEmpty())
+        return "Finvoice XML puuttuu.";
+    QSaveFile tiedosto(polku);
+    if (!tiedosto.open(QIODevice::WriteOnly) || tiedosto.write(xml) != xml.size() || !tiedosto.commit())
+        return "Tiedoston tallentaminen epäonnistui. " + tiedosto.errorString();
+    return {};
+}
+
 Tulos kirjoita(const Laskutiedot &lasku)
 {
     const auto &myyja = lasku.myyja;
@@ -133,7 +145,8 @@ Tulos kirjoita(const Laskutiedot &lasku)
 
     QMap<double, Veroryhma> ryhmat;
     Euro netto, vero;
-    for (const auto &rivi : lasku.rivit) {
+    auto rivit = lasku.rivit;
+    for (auto &rivi : rivit) {
         if (verokoodi(rivi).isEmpty() || (rivi.alvProsentti > 0 && myyja.alvtunnus.isEmpty()))
             return {{}, "Laskun ALV-käsittelyä ei tueta tai myyjän ALV-tunnus puuttuu."};
         if (rivi.nimike.trimmed().isEmpty() || (rivi.yksikko.isEmpty() && rivi.unKoodi.isEmpty())
@@ -142,15 +155,28 @@ Tulos kirjoita(const Laskutiedot &lasku)
             || rivi.alennusProsentti < 0 || rivi.alennusProsentti > 100)
             return {{}, "Tarkista laskurivin nimike, yksikkö, määrä, hinta ja alennus."};
         const Euro rivivero = rivi.brutto - rivi.netto;
-        if (rivi.netto != Euro::fromDouble(rivi.maara * rivi.yksikkohinta) - rivi.alennus
-            || rivivero != rivi.netto * (rivi.alvProsentti / 100.0))
+        const double nettoEnnenPyoristysta = rivi.maara * rivi.yksikkohinta;
+        const Euro odotettuNetto = rivi.alennusProsentti > 0
+            ? Euro::fromDouble(nettoEnnenPyoristysta * (100.0 - rivi.alennusProsentti) / 100.0)
+            : Euro::fromDouble(nettoEnnenPyoristysta) - rivi.alennus;
+        const Euro odotettuVero = rivi.netto * (rivi.alvProsentti / 100.0);
+        const int sallittuEro = lasku.bruttoperuste && rivi.alvProsentti > 0 ? 1 : 0;
+        if (rivi.netto != odotettuNetto || qAbs((rivivero - odotettuVero).cents()) > sallittuEro)
             return {{}, "Laskurivin summa tai vero ei täsmää."};
         auto &ryhma = ryhmat[rivi.alvProsentti];
         ryhma.netto += rivi.netto;
-        ryhma.vero += rivivero;
+        // Allocate each rate's rounding difference to the row where it arises.
+        if (lasku.bruttoperuste) {
+            ryhma.vero += rivivero;
+        } else {
+            const Euro ryhmanVero = ryhma.netto * (rivi.alvProsentti / 100.0);
+            rivi.brutto = rivi.netto + (ryhmanVero - ryhma.vero);
+            ryhma.vero = ryhmanVero;
+        }
         netto += rivi.netto;
-        vero += rivivero;
     }
+    for (const auto &ryhma : std::as_const(ryhmat))
+        vero += ryhma.vero;
     if (netto + vero != lasku.summa || (lasku.hyvitys ? lasku.summa.cents() > 0 : lasku.summa.cents() <= 0))
         return {{}, "Laskun loppusumma ei täsmää riveihin tai laskun tyyppiin."};
 
@@ -219,7 +245,7 @@ Tulos kirjoita(const Laskutiedot &lasku)
     xml.writeEndElement();
     xml.writeEndElement();
 
-    for (const auto &rivi : lasku.rivit)
+    for (const auto &rivi : std::as_const(rivit))
         kirjoitaRivi(xml, rivi);
     xml.writeStartElement("EpiDetails");
     xml.writeStartElement("EpiIdentificationDetails");

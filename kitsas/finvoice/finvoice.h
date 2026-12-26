@@ -28,6 +28,7 @@ struct Laskutiedot {
     QString numero, viite, iban, bic, tilausnumero, asiakasViite, alkuperainen;
     QDate paiva, erapaiva, alkuperainenPaiva;
     bool hyvitys = false;
+    bool bruttoperuste = false;
     Euro summa;
     QList<Rivi> rivit;
 };
@@ -38,5 +39,6 @@ struct Tulos {
 };
 
 Tulos kirjoita(const Laskutiedot &lasku);
+QString tallennaXml(const QString &polku, const QByteArray &xml);
 QString tarkistaSkeema(const QByteArray &xml);
 }
