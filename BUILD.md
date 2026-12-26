@@ -1,6 +1,6 @@
 # Windows x64 build
 
-The baseline is Kitsas 5.12 A at upstream commit `7ac5560d3f177d3a9b243b96c31520b955c6beb9`. The workflow adds build and packaging files without altering the application source. Build results are specific to the source commit and GitHub Actions run shown in the artifact's `BUILD-INFO.txt`.
+The baseline is Kitsas 5.12 A at upstream commit `7ac5560d3f177d3a9b243b96c31520b955c6beb9`. Build results are specific to the source commit and GitHub Actions run shown in the artifact's `BUILD-INFO.txt`.
 
 ## GitHub Actions
 
@@ -31,6 +31,8 @@ python -m aqt install-qt windows desktop 6.8.3 win64_msvc2022_64 --outputdir "$e
 Builds occur in a fresh subdirectory of the output path. The script checks the package for the Windows platform and QSQLITE plugins, WebEngine subprocess and resources, and the MSVC runtime. It starts the packaged executable with `--version` using a minimal PATH. On the hosted runner it also starts the normal application with a copy of the upstream database fixture and checks that the app reaches its local SQLite initialization route. The additional Windows 11 desktop and reporting checks below cover interactive use.
 
 ## Verification and troubleshooting
+
+The `finvoice` job builds `unittest/finvoice/finvoice.pro` with Qt 6.8.3 and runs the codec tests on Windows. To reproduce the job with the same Qt installation as above, add `-FinvoiceOnly` to the script invocation. The `windows-x64` job builds the full application separately. Windows MSXML 6 is a system component. The codec validates against the bundled XSD with external resolution disabled. The CI script verifies its SHA-256 before building.
 
 - The Windows job targets seven upstream Qt Test programs. `AlvLaskelmaTesti` and `testit` retain older Poppler Qt 5 declarations. A separate Qt 6 test-project cleanup is required before counting them as executed. The standalone PDF and statement utilities use their own project files and inputs.
 - For a Windows 11 desktop check, copy `unittest/data/oy.kitsas` to a writable temporary folder outside protected folders. SQLite needs write access beside the database for its WAL and shared-memory files. Open the copy with the unpacked application. The fixture is named **Testi Oy**, uses SQLite schema 24 and passes SQLite `quick_check`. Check that a ledger or report displays data. For migration verification, use a separate older synthetic file, accept the in-app upgrade, reopen it, and compare postings and balances. Do not open live accounting files during verification.
