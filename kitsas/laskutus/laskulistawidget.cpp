@@ -39,6 +39,10 @@
 
 #include <QDebug>
 #include <QMessageBox>
+#ifdef Q_OS_WIN
+#include "finvoice/vienti.h"
+#include "sqlite/sqlitemodel.h"
+#endif
 
 LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
     QWidget(parent),
@@ -48,6 +52,14 @@ LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
 
 {
     ui->setupUi(this);
+#ifdef Q_OS_WIN
+    finvoiceVienti_ = new QPushButton(tr("Vie Finvoice (XML)"), this);
+    ui->horizontalLayout->addWidget(finvoiceVienti_);
+    connect(finvoiceVienti_, &QPushButton::clicked, this, [this] {
+        const auto rivi = ui->view->selectionModel()->selectedRows().value(0);
+        Finvoice::vieLasku(this, rivi.data(LaskuTauluModel::TositeIdRooli).toInt());
+    });
+#endif
 
     ui->tabs->addTab(QIcon(":/pic/kaytossa.png"),tr("&Kirjanpidossa"));
     ui->tabs->addTab(QIcon(":/pic/keltainen.png"),tr("&Avoimet"));
@@ -178,6 +190,12 @@ void LaskulistaWidget::paivitaNapit()
     int laskutustapa = index.data(LaskuTauluModel::LaskutustapaRooli).toInt();
     const int maksutapa = index.data(LaskuTauluModel::MaksutapaRooli).toInt();
     int tila = index.data(LaskuTauluModel::TilaRooli).toInt();
+#ifdef Q_OS_WIN
+    finvoiceVienti_->setVisible(kp()->yhteysModel() == kp()->sqlite() && (paalehti_ == MYYNTI || paalehti_ == ASIAKAS));
+    finvoiceVienti_->setEnabled(validi && ui->view->selectionModel()->selectedRows().size() == 1
+        && tila >= Tosite::VALMISLASKU
+        && (tyyppi == TositeTyyppi::MYYNTILASKU || tyyppi == TositeTyyppi::HYVITYSLASKU));
+#endif
 
     QDate pvm = index.data(LaskuTauluModel::LaskuPvmRooli).toDate();
     bool lukittu = ( pvm <= kp()->tilitpaatetty()) || kp()->alvIlmoitukset()->onkoIlmoitettu(pvm);

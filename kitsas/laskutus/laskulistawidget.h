@@ -22,6 +22,7 @@
 
 class LaskuProxyModel;
 class LaskuTauluModel;
+class QPushButton;
 
 namespace Ui {
 class LaskulistaWidget;
@@ -67,6 +68,9 @@ private slots:
 
 private:
     Ui::LaskulistaWidget *ui;
+#ifdef Q_OS_WIN
+    QPushButton *finvoiceVienti_ = nullptr;
+#endif
 
     LaskuTauluModel *laskut_;
     LaskuProxyModel *proxy_;
