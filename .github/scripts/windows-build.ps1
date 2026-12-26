@@ -60,6 +60,14 @@ Expand-Archive -LiteralPath $jomZip -DestinationPath $jomDir
 $jom = Join-Path $jomDir 'jom.exe'
 $parallelJobs = [Math]::Min(4, [Environment]::ProcessorCount).ToString()
 
+$minizZip = Join-Path $work.FullName 'miniz-3.1.2.zip'
+$env:KITSAS_MINIZ_DIR = Join-Path $work.FullName 'miniz'
+Invoke-WebRequest 'https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip' -OutFile $minizZip
+if ((Get-FileHash -LiteralPath $minizZip -Algorithm SHA256).Hash -ne 'F0446D863F9C19926AD9483C523FDC42E42B8D4A6A431D27E09D49C79A140D9A') {
+    throw 'miniz ZIP checksum mismatch.'
+}
+Expand-Archive -LiteralPath $minizZip -DestinationPath $env:KITSAS_MINIZ_DIR
+
 function Build-Project {
     param([string]$Project, [string[]]$QmakeFlags = @())
     $target = [IO.Path]::GetFileNameWithoutExtension($Project)
@@ -89,8 +97,10 @@ if ($FinvoiceOnly) {
     $results = Join-Path $work.FullName 'finvoice-tests.txt'
     Invoke-Native $codec @('-o', "$results,txt")
     Get-Content -LiteralPath $results
-    if (!(Select-String -LiteralPath $results -Pattern 'PASS\s+: FinvoiceTest::tiedostovienti\(' -Quiet)) {
-        throw 'The Finvoice file export test did not report a pass.'
+    foreach ($test in @('tiedostovienti', 'zipVienti')) {
+        if (!(Select-String -LiteralPath $results -Pattern "PASS\s+: FinvoiceTest::$test\(" -Quiet)) {
+            throw "The Finvoice test $test did not report a pass."
+        }
     }
     return
 }
@@ -111,6 +121,7 @@ foreach ($file in @('platforms/qwindows.dll', 'sqldrivers/qsqlite.dll', 'vcrunti
     }
 }
 Copy-Item -LiteralPath (Join-Path $repo 'LICENSE') -Destination $package.FullName
+Copy-Item -LiteralPath (Join-Path $env:KITSAS_MINIZ_DIR 'LICENSE') -Destination (Join-Path $package.FullName 'LICENSE-miniz.txt')
 
 # Run the upstream QtTest projects with Qt 6-compatible declarations.
 $env:QT_QPA_PLATFORM = 'offscreen'
@@ -118,7 +129,16 @@ try {
     foreach ($test in @('eurotest', 'tositerivitesti', 'viitetesti', 'ValidatorTest', 'KieliTesti', 'code128testi', 'laskuviivakoodi')) {
         $flags = if ($test -eq 'laskuviivakoodi') { $openJpegFlags } else { @() }
         $testExe = Build-Project "unittest/$test/$test.pro" $flags
-        Invoke-Native $testExe @()
+        if ($test -eq 'laskuviivakoodi') {
+            $results = Join-Path $work.FullName 'invoice-pdf-tests.txt'
+            Invoke-Native $testExe @('-o', "$results,txt")
+            Get-Content -LiteralPath $results
+            if (!(Select-String -LiteralPath $results -Pattern 'PASS\s+: LaskuViivakoodiTesti::finvoiceLaskukuva\(' -Quiet)) {
+                throw 'The Finvoice invoice PDF test did not report a pass.'
+            }
+        } else {
+            Invoke-Native $testExe @()
+        }
     }
 } finally {
     Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
@@ -184,6 +204,7 @@ $qtVersion = Invoke-Native $qmake @('-query', 'QT_VERSION')
     "Windows SDK: $env:WindowsSDKVersion"
     'OpenJPEG: 2.5.0'
     'jom: 1.1.4'
+    'miniz: 3.1.2'
 ) | Set-Content -LiteralPath (Join-Path $package.FullName 'BUILD-INFO.txt') -Encoding utf8
 
 $zip = Join-Path $output.FullName "Kitsas-EW-$version-$($sha.Substring(0, 12))-$buildId-windows-x64.zip"

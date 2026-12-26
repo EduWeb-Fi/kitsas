@@ -2,7 +2,11 @@
 #pragma once
 
 class QWidget;
+class Tosite;
 
 namespace Finvoice {
-void vieLasku(QWidget *ikkuna, int tositeId);
+struct Laskutiedot;
+Laskutiedot laskutiedot(Tosite &tosite);
+enum class Muoto { Xml, Zip };
+void vieLasku(QWidget *ikkuna, int tositeId, Muoto muoto);
 }

@@ -3,6 +3,7 @@
 #include "finvoice.h"
 #include "db/kirjanpito.h"
 #include "db/tositetyyppimodel.h"
+#include "laskutus/tulostus/laskuntulostaja.h"
 #include "model/tosite.h"
 #include "model/tositerivit.h"
 #include "sqlite/sqlitemodel.h"
@@ -16,11 +17,9 @@
 #include <QPointer>
 #include <QDateTime>
 #include <QFileInfo>
-#include <QRegularExpression>
 #include <QSettings>
 
 namespace Finvoice {
-namespace {
 Laskutiedot laskutiedot(Tosite &tosite)
 {
     const auto *asetukset = kp()->asetukset();
@@ -87,13 +86,14 @@ Laskutiedot laskutiedot(Tosite &tosite)
     return tiedot;
 }
 
+namespace {
 bool paikallinen(const QString &uid, const QString &polku)
 {
     return kp()->yhteysModel() == kp()->sqlite() && !uid.isEmpty()
         && kp()->asetukset()->uid() == uid && kp()->sqlite()->tiedostopolku() == polku;
 }
 
-void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString &polku)
+void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString &polku, Muoto muoto)
 {
     const auto lasku = tosite.constLasku();
     if (tosite.tila() < Tosite::VALMISLASKU || lasku.toiminimi()
@@ -127,13 +127,17 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
         return;
     }
 
-    const QString nimi = QString(tiedot.numero).replace(QRegularExpression("[^a-zA-Z0-9_-]"), "_");
+    const bool zip = muoto == Muoto::Zip;
+    const QString nimi = tiedostonimi(tiedot.numero) + (zip ? ".zip" : ".xml");
     const QDir hakemisto(asetukset->value(avain + "Hakemisto", QDir::homePath()).toString());
-    const QString kohde = QFileDialog::getSaveFileName(ikkuna, "Vie Finvoice (XML)",
-        hakemisto.filePath("lasku-" + nimi + ".xml"), "Finvoice (*.xml)");
+    const QByteArray pdf = zip ? LaskunTulostaja(kp()).pdf(tosite) : QByteArray();
+    const QString kohde = QFileDialog::getSaveFileName(ikkuna,
+        zip ? "Vie Finvoice ja laskukuva (ZIP)" : "Vie Finvoice (XML)",
+        hakemisto.filePath(nimi), zip ? "ZIP-arkisto (*.zip)" : "Finvoice (*.xml)");
     if (kohde.isEmpty() || !paikallinen(uid, polku))
         return;
-    const QString virhe = tallennaXml(kohde, tulos.xml);
+    const QString virhe = zip ? tallennaZip(kohde, tiedot.numero, tulos.xml, pdf)
+                              : tallennaXml(kohde, tulos.xml);
     if (!virhe.isEmpty()) {
         QMessageBox::warning(ikkuna, "Finvoice", virhe);
         return;
@@ -143,12 +147,13 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
     asetukset->setValue(avain + "Hakemisto", QFileInfo(kohde).absolutePath());
     const QString vienti = avain + "Vienti/" + QString::number(tositeId) + "/";
     asetukset->setValue(vienti + "Aika", QDateTime::currentDateTimeUtc());
+    asetukset->setValue(vienti + "Muoto", zip ? "ZIP" : "XML");
     asetukset->setValue(vienti + "SHA256", QCryptographicHash::hash(tulos.xml, QCryptographicHash::Sha256).toHex());
     QMessageBox::information(ikkuna, "Finvoice", "Lasku vietiin tiedostoon. Lähetä se erikseen Laskumapissa.");
 }
 }
 
-void vieLasku(QWidget *ikkuna, int tositeId)
+void vieLasku(QWidget *ikkuna, int tositeId, Muoto muoto)
 {
     const QString uid = kp()->asetukset()->uid();
     const QString polku = kp()->sqlite()->tiedostopolku();
@@ -163,7 +168,7 @@ void vieLasku(QWidget *ikkuna, int tositeId)
     QObject::connect(tosite, &Tosite::ladattu, ikkuna, [=] {
         QPointer<Tosite> tarkistus(tosite);
         if (paikallinen(uid, polku))
-            tallenna(ikkuna, *tosite, uid, polku);
+            tallenna(ikkuna, *tosite, uid, polku, muoto);
         if (tarkistus)
             tarkistus->deleteLater();
     });

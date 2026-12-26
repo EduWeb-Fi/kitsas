@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#include <miniz.h>
 
 class FinvoiceTest : public QObject
 {
@@ -68,6 +70,46 @@ private slots:
         QVERIFY(!Finvoice::tallennaXml(kansio.filePath("puuttuu/lasku.xml"), xml).isEmpty());
         QVERIFY(tiedosto.open(QIODevice::ReadOnly));
         QCOMPARE(tiedosto.readAll(), xml);
+    }
+
+    void zipVienti()
+    {
+        QTemporaryDir kansio;
+        QVERIFY(kansio.isValid());
+        auto tiedot = lasku();
+        tiedot.numero = "2026-1001";
+        QCOMPARE(Finvoice::tiedostonimi("2026/1001"), QString("lasku-2026_1001"));
+        const auto tulos = Finvoice::kirjoita(tiedot);
+        QVERIFY2(tulos.virhe.isEmpty(), qPrintable(tulos.virhe));
+        // Exercise full-sized byte counts with a synthetic PDF payload.
+        const QByteArray pdf = QByteArray("%PDF-1.7\n") + QByteArray(80000, ' ') + "\n%%EOF\n";
+        const QString polku = kansio.filePath("testi.zip");
+        QVERIFY(Finvoice::tallennaZip(polku, tiedot.numero, tulos.xml, pdf).isEmpty());
+        QFile tiedosto(polku);
+        QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+        const QByteArray zip = tiedosto.readAll();
+        tiedosto.close();
+        mz_zip_archive paketti{};
+        QVERIFY(mz_zip_reader_init_mem(&paketti, zip.constData(), zip.size(), 0));
+        QCOMPARE(mz_zip_reader_get_num_files(&paketti), 2U);
+        QVERIFY(mz_zip_validate_archive(&paketti, 0));
+        const int xmlIndeksi = mz_zip_reader_locate_file(&paketti, "lasku-2026-1001.xml", nullptr, 0);
+        const int pdfIndeksi = mz_zip_reader_locate_file(&paketti, "lasku-2026-1001.pdf", nullptr, 0);
+        QVERIFY(xmlIndeksi >= 0 && pdfIndeksi >= 0);
+        QByteArray xmlKopio(tulos.xml.size(), Qt::Uninitialized);
+        QByteArray pdfKopio(pdf.size(), Qt::Uninitialized);
+        QVERIFY(mz_zip_reader_extract_to_mem(&paketti, xmlIndeksi, xmlKopio.data(), xmlKopio.size(), 0));
+        QVERIFY(mz_zip_reader_extract_to_mem(&paketti, pdfIndeksi, pdfKopio.data(), pdfKopio.size(), 0));
+        QVERIFY(mz_zip_reader_end(&paketti));
+        QCOMPARE(xmlKopio, tulos.xml);
+        QCOMPARE(pdfKopio, pdf);
+        QVERIFY(Finvoice::tarkistaSkeema(xmlKopio).isEmpty());
+
+        QVERIFY(!Finvoice::tallennaZip(polku, tiedot.numero, tulos.xml, {}).isEmpty());
+        QVERIFY(!Finvoice::tallennaZip(polku, tiedot.numero, {}, pdf).isEmpty());
+        QVERIFY(!Finvoice::tallennaZip(kansio.filePath("puuttuu/testi.zip"), tiedot.numero, tulos.xml, pdf).isEmpty());
+        QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+        QCOMPARE(tiedosto.readAll(), zip);
     }
 
     void veroryhmanPyoristys()

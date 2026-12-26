@@ -42,6 +42,7 @@
 #ifdef Q_OS_WIN
 #include "finvoice/vienti.h"
 #include "sqlite/sqlitemodel.h"
+#include <QMenu>
 #endif
 
 LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
@@ -53,11 +54,17 @@ LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
 {
     ui->setupUi(this);
 #ifdef Q_OS_WIN
-    finvoiceVienti_ = new QPushButton(tr("Vie Finvoice (XML)"), this);
+    finvoiceVienti_ = new QPushButton(tr("Vie Finvoice"), this);
     ui->horizontalLayout->addWidget(finvoiceVienti_);
-    connect(finvoiceVienti_, &QPushButton::clicked, this, [this] {
+    auto *valikko = new QMenu(finvoiceVienti_);
+    finvoiceVienti_->setMenu(valikko);
+    const auto vie = [this](Finvoice::Muoto muoto) {
         const auto rivi = ui->view->selectionModel()->selectedRows().value(0);
-        Finvoice::vieLasku(this, rivi.data(LaskuTauluModel::TositeIdRooli).toInt());
+        Finvoice::vieLasku(this, rivi.data(LaskuTauluModel::TositeIdRooli).toInt(), muoto);
+    };
+    valikko->addAction(tr("Vie Finvoice (XML)"), this, [vie] { vie(Finvoice::Muoto::Xml); });
+    valikko->addAction(tr("Vie Finvoice ja laskukuva (ZIP)"), this, [vie] {
+        vie(Finvoice::Muoto::Zip);
     });
 #endif
 

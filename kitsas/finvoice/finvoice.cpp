@@ -8,7 +8,6 @@
 #include <QDateTime>
 #include <QMap>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QXmlStreamWriter>
 #include <cmath>
 #include <utility>
@@ -118,16 +117,6 @@ void kirjoitaRivi(QXmlStreamWriter &xml, const Rivi &rivi)
     raha(xml, "RowAmount", rivi.brutto);
     xml.writeEndElement();
 }
-}
-
-QString tallennaXml(const QString &polku, const QByteArray &xml)
-{
-    if (xml.isEmpty())
-        return "Finvoice XML puuttuu.";
-    QSaveFile tiedosto(polku);
-    if (!tiedosto.open(QIODevice::WriteOnly) || tiedosto.write(xml) != xml.size() || !tiedosto.commit())
-        return "Tiedoston tallentaminen epäonnistui. " + tiedosto.errorString();
-    return {};
 }
 
 Tulos kirjoita(const Laskutiedot &lasku)

@@ -10,7 +10,7 @@ Use a saved sales voucher to create a plain UTF-8 Finvoice 3.0 file or a single-
 | --- | --- | --- | --- |
 | Codec and offline validation | High | 4–7 | Official XSD, correct ordering, UTF-8, field and amount validation, reference and credit handling, supported VAT categories, mixed rates and discounts. |
 | Local sales export | Medium | 2–4 | Finnish actions, isolated database settings, safe filenames, overwrite confirmation, atomic saves and export history. Use existing PDF renderer. |
-| ZIP exchange | High | 2–4 | Pin a maintained ZIP dependency and deploy it on Windows. Enforce one XML, safe filenames, size and entry limits, bounded decompression, attachment policies and byte preservation. |
+| ZIP exchange | High | 2–4 | Outgoing ZIP uses pinned miniz and the existing PDF renderer. Verify both entries on Windows. For incoming files, enforce one XML, safe filenames, size and entry limits, bounded decompression, attachment policies and byte preservation. |
 | Purchase review and persistence | High | 5–8 | Local XML parsing, validated supplier match and changed payment warnings, correct dates and VAT, unposted draft with originals. Prevent duplicates and flag conflicting revisions across restart. |
 | Verification | Medium | 3–5 | Synthetic fixtures, two databases, failure recovery, offline tests, Windows ZIP and manual smoke instructions. |
 

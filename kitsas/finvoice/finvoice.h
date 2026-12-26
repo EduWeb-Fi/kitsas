@@ -40,5 +40,7 @@ struct Tulos {
 
 Tulos kirjoita(const Laskutiedot &lasku);
 QString tallennaXml(const QString &polku, const QByteArray &xml);
+QString tallennaZip(const QString &polku, const QString &numero, const QByteArray &xml, const QByteArray &pdf);
+QString tiedostonimi(const QString &numero);
 QString tarkistaSkeema(const QByteArray &xml);
 }

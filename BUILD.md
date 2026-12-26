@@ -10,6 +10,8 @@ The workflow uses the `windows-2022` x64 hosted image with Visual Studio 2022 an
 
 ## Source requirements
 
+The Windows build script downloads [miniz 3.1.2](https://github.com/richgel999/miniz/releases/tag/3.1.2), verifies the release SHA-256 and sets `KITSAS_MINIZ_DIR` to the extracted source directory. QMake compiles `miniz.c` into the application and tests. The package includes `LICENSE-miniz.txt`. For a direct QMake build, set that environment variable to the directory containing `miniz.c` and `miniz.h`, or extract the verified archive into `dist/miniz-3.1.2`. ZIP export runs offline.
+
 | Component | Source evidence and baseline choice |
 | --- | --- |
 | Qt | The README gives Qt 6.4 as the minimum and 6.8 for all features. The baseline uses Qt 6.8.3 MSVC 2022 x64. `kitsas/kitsas.pri` requests Gui, Widgets, SQL, PrintSupport, Network, SVG, XML, PDF, PDF Widgets, WebEngine Widgets, Core5Compat and SVG Widgets. Qt WebEngine also uses its Qt Quick, Positioning and WebChannel dependencies. Qt Test is used by the test projects. [Qt 6.8 Windows support](https://doc.qt.io/qt-6.8/windows.html) |
