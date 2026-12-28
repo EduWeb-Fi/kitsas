@@ -41,8 +41,49 @@
 #include <QMessageBox>
 #ifdef Q_OS_WIN
 #include "finvoice/vienti.h"
+#include "finvoice/tuonti.h"
+#include <QDragEnterEvent>
+#include <QFileDialog>
+#include <QFile>
+#include <QFileInfo>
+#include <QMimeData>
+#include <QUrl>
+#include <functional>
+#include <utility>
 #include "sqlite/sqlitemodel.h"
 #include <QMenu>
+
+namespace {
+class Tuontipainike : public QPushButton
+{
+public:
+    Tuontipainike(const QString &teksti, QWidget *widget, std::function<void(const QStringList &)> tuo)
+        : QPushButton(teksti, widget), tuo_(std::move(tuo)) {}
+
+private:
+    std::function<void(const QStringList &)> tuo_;
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (event->mimeData()->hasUrls())
+            event->acceptProposedAction();
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        QStringList polut;
+        for (const auto &url : event->mimeData()->urls()) {
+            if (!url.isLocalFile())
+                return;
+            polut.append(url.toLocalFile());
+        }
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        tuo_(polut);
+    }
+};
+}
 #endif
 
 LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
@@ -55,6 +96,15 @@ LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
     ui->setupUi(this);
 #ifdef Q_OS_WIN
     finvoiceVienti_ = new QPushButton(tr("Vie Finvoice"), this);
+    finvoiceTuonti_ = new Tuontipainike(tr("Tuo verkkolasku"), this,
+                                       [this](const QStringList &polut) { tuoVerkkolaskut(polut); });
+    finvoiceTuonti_->setAcceptDrops(true);
+    finvoiceTuonti_->setToolTip(tr("Valitse tai pudota tähän Finvoice XML- tai Apix ZIP -tiedostoja"));
+    ui->horizontalLayout->addWidget(finvoiceTuonti_);
+    connect(finvoiceTuonti_, &QPushButton::clicked, this, [this] {
+        tuoVerkkolaskut(QFileDialog::getOpenFileNames(this, tr("Tuo verkkolasku"), {},
+                                                       tr("Verkkolaskut (*.xml *.zip)")));
+    });
     ui->horizontalLayout->addWidget(finvoiceVienti_);
     auto *valikko = new QMenu(finvoiceVienti_);
     finvoiceVienti_->setMenu(valikko);
@@ -203,6 +253,8 @@ void LaskulistaWidget::paivitaNapit()
     int tila = index.data(LaskuTauluModel::TilaRooli).toInt();
 #ifdef Q_OS_WIN
     finvoiceVienti_->setVisible(kp()->yhteysModel() == kp()->sqlite() && (paalehti_ == MYYNTI || paalehti_ == ASIAKAS));
+    finvoiceTuonti_->setVisible(paalehti_ == OSTO && kp()->sqlite() && kp()->yhteysModel() == kp()->sqlite()
+                               && kp()->yhteysModel()->onkoOikeutta(YhteysModel::TOSITE_LUONNOS));
     const bool voiVieda = validi && ui->view->selectionModel()->selectedRows().size() == 1
         && tila >= Tosite::VALMISLASKU
         && (tyyppi == TositeTyyppi::MYYNTILASKU || tyyppi == TositeTyyppi::HYVITYSLASKU);
@@ -307,6 +359,62 @@ void LaskulistaWidget::poistaSeuraava()
         kysely->kysy();
     }
 }
+
+#ifdef Q_OS_WIN
+void LaskulistaWidget::tuoVerkkolaskut(const QStringList &polut)
+{
+    if (polut.isEmpty() || !kp()->sqlite() || kp()->yhteysModel() != kp()->sqlite() ||
+        !kp()->yhteysModel()->onkoOikeutta(YhteysModel::TOSITE_LUONNOS))
+        return;
+    const auto db = kp()->sqlite()->tietokanta();
+    const auto uid = kp()->asetukset()->uid();
+    const auto polku = kp()->sqlite()->tiedostopolku();
+    QStringList raportti;
+    int ensimmainen = 0;
+    for (const auto &nimi : polut) {
+        QFile tiedosto(nimi);
+        const QFileInfo tieto(tiedosto);
+        QString viesti;
+        Finvoice::Ostolasku lasku;
+        if (nimi.startsWith("//") || nimi.startsWith("\\\\") || !tieto.isFile() ||
+            tieto.isSymLink() || !tiedosto.open(QIODevice::ReadOnly)) {
+            viesti = tr("Tiedostoa ei voi lukea.");
+        } else {
+            const auto data = tiedosto.read(32 * 1024 * 1024 + 1);
+            viesti = tiedosto.error() == QFile::NoError ? Finvoice::lueOstolasku(tieto.fileName(), data, lasku)
+                                                        : tr("Tiedoston lukeminen epäonnistui.");
+        }
+        if (viesti.isEmpty()) {
+            const int meno = kp()->asetukset()->luku(AsetusModel::OletusMenotili);
+            const int velka = kp()->asetukset()->luku("Ostovelkatili", 2960);
+            const auto tulos = Finvoice::tallennaLuonnos(db, lasku, {
+                kp()->tilit()->tiliNumerolla(meno).numero(),
+                kp()->tilit()->tiliNumerolla(velka).numero(),
+                kp()->onkoAlvVelvollinen(lasku.paiva)
+            });
+            viesti = tulos.virhe;
+            if (tulos.tosite) {
+                if (!ensimmainen)
+                    ensimmainen = tulos.tosite;
+                viesti = tr("Luonnos %1 tallennettu.").arg(tulos.tosite);
+                if (!tulos.huomiot.isEmpty())
+                    viesti += "\n" + tulos.huomiot.join("\n");
+            }
+        }
+        raportti.append(tieto.fileName() + "\n" + viesti);
+    }
+    QMessageBox ilmoitus(QMessageBox::Information, tr("Tuo verkkolasku"), {}, QMessageBox::Ok, this);
+    ilmoitus.setTextFormat(Qt::PlainText);
+    ilmoitus.setText(tr("Tarkista luonnokset ennen kirjaamista. Löydät ne Kirjaus-näkymästä."));
+    ilmoitus.setDetailedText(raportti.join("\n\n"));
+    if (raportti.size() == 1)
+        ilmoitus.setText(raportti.first());
+    ilmoitus.exec();
+    if (ensimmainen && kp()->sqlite() && kp()->yhteysModel() == kp()->sqlite() &&
+        kp()->asetukset()->uid() == uid && kp()->sqlite()->tiedostopolku() == polku)
+        (new LisaIkkuna(this))->naytaTosite(ensimmainen);
+}
+#endif
 
 void LaskulistaWidget::muokkaa()
 {

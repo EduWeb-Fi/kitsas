@@ -70,6 +70,8 @@ private:
     Ui::LaskulistaWidget *ui;
 #ifdef Q_OS_WIN
     QPushButton *finvoiceVienti_ = nullptr;
+    QPushButton *finvoiceTuonti_ = nullptr;
+    void tuoVerkkolaskut(const QStringList &polut);
 #endif
 
     LaskuTauluModel *laskut_;

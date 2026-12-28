@@ -1,4 +1,22 @@
-# Local Finvoice XML and PDF export on Windows 11
+# Local Finvoice files on Windows 11
+
+## Purchase import
+
+In a local database, open the purchase list and select **Tuo verkkolasku**. Choose one or more files or drop them onto the button. Each successful file creates a separate **Meno** draft. The first draft opens for editing. Find the others in **Kirjaus** under drafts. The purchase ledger lists posted entries.
+
+Review the supplier, IBAN, reference, due date, expense account, VAT and dimensions before posting. Import uses the invoice date for the voucher date and the configured purchase payable account. It suggests the matched supplier's expense account or the database default. A missing expense account requires manual selection. Import leaves supplier records untouched. The XML and available attachments are stored as original bytes in the voucher.
+
+The reader accepts Finvoice 3.0 in EUR with a validated Finnish business identifier, invoice number, invoice and due dates, and reconciled VAT groups. It supports INV01 and negative INV02, standard and zero-rated VAT, UTF-8 and ISO-8859-15. Unsupported tax treatments, inconsistent payment details and amounts that require different rounding are rejected. ZIP files must contain one XML and may include PDF, PNG, JPEG and text attachments with simple filenames. Limits are 32 entries, 32 MiB per file and per expanded package, and 4 MiB per XML.
+
+The first successful import creates the local `EwFinvoiceTuonti` table in the same transaction as the voucher, entries, log and attachments. The XML SHA-256 identifies repeat downloads. The supplier identifier, invoice number and invoice type identify a changed revision. Both checks apply within the current database. The importer leaves existing vouchers in place.
+
+### Windows acceptance checks
+
+1. Use a disposable test database with an expense account and purchase payable account. Import an Apix XML and a different invoice's ZIP together. Review the file results, open both drafts and check the payment fields, attachments and balanced totals. Confirm the purchase ledger has no new posted entries.
+2. Change the account or project and save the draft. Close and reopen the database. Check the edits, then import the corresponding XML and ZIP again. Verify that neither creates another draft. Repeat with a second test database to check isolation.
+3. Check a credit, a mixed-rate invoice and a changed supplier IBAN. Verify the warning and supplier record. Test malformed XML and a ZIP with two XML files. Confirm that each failed file leaves no draft or attachments.
+
+## Sales export
 
 The local sales list offers two export formats for one saved sales invoice or credit note. Both preserve the voucher's delivery status. The ZIP contains exactly one UTF-8 Finvoice 3.0 XML file and its PDF invoice image, as documented for Laskumappi. [Apix Laskumappi guide, page 11](https://apix.fi/wp-content/uploads/2025/06/APIX_Laskumappi_kayttoohje_v4.2.pdf#page=11)
 
