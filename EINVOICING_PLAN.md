@@ -1,5 +1,25 @@
 # Offline Finvoice 3.0 implementation plan
 
+## Phase 1 handoff — offline Apix file exchange
+
+**Resume after Jari reports the Windows build has finished.** The approved push to `kitsas-ew/finvoice-files` advanced from `f1aee042` to `030b8ef7` (`030b8ef7381caa28de0af11dcc93bc8526535a07`). This triggers the Windows x64 workflow. Results for this commit are pending. Read `AGENTS.md` first. Use Git, GitHub tools and the command line. Ask Jari before any Computer Use or further push. Leave the run alone until he resumes the work. Local documentation can be ahead of the build commit.
+
+### Completed work
+
+- The upstream 5.12 A baseline built and opened a disposable Testi Oy copy outside the protected repository folder. The branch includes the upstream attachment, statement, CSV and report fixes, pinned Node 24 actions and the MSVC x64 / Qt 6.8.3 build. The previous Windows build at `f1aee042` passed the export checks and reported **5.12 EW 0.1**.
+- Sales export uses saved vouchers, local Finvoice 3.0 schema validation and the native PDF renderer. **Vie Finvoice** offers XML and a single-invoice XML + PDF ZIP. Sender details are reused per database, recipient details come from the customer and validation identifies missing fields. Export history is separate from delivery status.
+- `baefed7c` added the local XML/ZIP reader, purchase draft persistence and tests. `030b8ef7` added **Tuo verkkolasku** on the local purchase list, multi-file selection, drop onto the button and per-file results. The first draft opens for editing. Find the others in **Kirjaus**. Posting requires explicit review.
+- Each file has its own SQLite transaction. The voucher, balanced entries, log, originals and duplicate record are saved together. The new `EwFinvoiceTuonti` table checks XML SHA-256 and supplier + invoice number + type per database. Changed revisions are flagged. Supplier matching uses a validated Finnish identifier. The importer suggests an account and warns about ambiguous identity or an unfamiliar IBAN without editing supplier records.
+- Local SQL smoke checks against the Kitsas schema passed for balanced €124.35 entries, forced attachment rollback and duplicate prevention. The Qt C++ tests and Windows UI for the import still require verification.
+
+### Next session
+
+1. After Jari confirms completion, check both jobs for the exact SHA. Verify `ostolaskuXml`, `ostolaskuZip`, `luonnosTuonti`, `tiedostovienti`, `zipVienti`, `finvoiceLaskukuva`, the upstream tests, package startup, version and ZIP artifact. Fix failures locally and ask before pushing.
+2. Follow [the Windows acceptance checks](FINVOICE_FILES.md) using disposable databases. Check editable fields and attachments after reopening, duplicate XML/ZIP downloads, two organisations, credits, mixed VAT and changed payment details. Confirm that drafts stay out of posted balances.
+3. Actual Apix acceptance and a full round trip remain open. Jari handles portal upload and download. Use sanitized examples for debugging. Current import supports EUR Finvoice 3.0, Finnish business identifiers, INV01 and negative INV02, standard and zero-rated VAT with reconciled totals. Review unsupported cases against real examples. Explicit manual sent confirmation and a reviewable PR remain outstanding. Keep direct API integration for Phase 2.
+
+## Scope and estimates
+
 [Issue #1](https://github.com/EduWeb-Fi/kitsas/issues/1) sets the order of work. Phase 1 uses local Kitsas and manual Finago Apix Laskumappi exchange. The owner has verified Myyntilasku → Lataa and has an active account. Portal acceptance of generated documents and the full round trip are pending user verification. Phase 2 will evaluate direct Apix REST access separately.
 
 ## Phase 1
