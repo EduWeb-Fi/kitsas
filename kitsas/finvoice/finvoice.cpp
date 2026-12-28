@@ -63,16 +63,28 @@ void osapuoli(QXmlStreamWriter &xml, const QString &etuliite, const Osapuoli &ti
     xml.writeEndElement();
 }
 
-bool kelvollinen(const Osapuoli &osapuoli)
+QString tarkistaOsapuoli(const Osapuoli &osapuoli, bool myyja)
 {
-    return !osapuoli.nimi.trimmed().isEmpty() && !osapuoli.katu.trimmed().isEmpty()
-        && !osapuoli.kaupunki.trimmed().isEmpty() && !osapuoli.postinumero.trimmed().isEmpty()
-        && !osapuoli.osoite.trimmed().isEmpty() && !osapuoli.valittaja.trimmed().isEmpty()
-        && osapuoli.maa == "FI"
-        && (osapuoli.ytunnus.isEmpty() || YTunnusValidator::kelpaako(osapuoli.ytunnus))
-        && (osapuoli.alvtunnus.isEmpty() ||
-            (osapuoli.alvtunnus.startsWith("FI") && YTunnusValidator::kelpaako(osapuoli.alvtunnus, true)
-             && (osapuoli.ytunnus.isEmpty() || osapuoli.alvtunnus == "FI" + QString(osapuoli.ytunnus).remove('-'))));
+    QStringList puuttuvat;
+    if (osapuoli.nimi.trimmed().isEmpty()) puuttuvat << "nimi";
+    if (myyja && osapuoli.ytunnus.trimmed().isEmpty()) puuttuvat << "Y-tunnus";
+    if (osapuoli.katu.trimmed().isEmpty()) puuttuvat << "katuosoite";
+    if (osapuoli.postinumero.trimmed().isEmpty()) puuttuvat << "postinumero";
+    if (osapuoli.kaupunki.trimmed().isEmpty()) puuttuvat << "postitoimipaikka";
+    if (osapuoli.osoite.trimmed().isEmpty()) puuttuvat << "verkkolaskuosoite";
+    if (osapuoli.valittaja.trimmed().isEmpty()) puuttuvat << "välittäjätunnus";
+    const QString nimi = myyja ? "Myyjän" : "Ostajan";
+    if (!puuttuvat.isEmpty())
+        return nimi + " tiedoista puuttuu: " + puuttuvat.join(", ") + ".";
+    if (osapuoli.maa != "FI")
+        return nimi + " maakoodin on oltava FI.";
+    if (!osapuoli.ytunnus.isEmpty() && !YTunnusValidator::kelpaako(osapuoli.ytunnus))
+        return nimi + " Y-tunnus on virheellinen.";
+    if (!osapuoli.alvtunnus.isEmpty() &&
+        (!osapuoli.alvtunnus.startsWith("FI") || !YTunnusValidator::kelpaako(osapuoli.alvtunnus, true)
+         || (!osapuoli.ytunnus.isEmpty() && osapuoli.alvtunnus != "FI" + QString(osapuoli.ytunnus).remove('-'))))
+        return nimi + " ALV-tunnus on virheellinen tai ei vastaa Y-tunnusta.";
+    return {};
 }
 
 QString verokoodi(const Rivi &rivi)
@@ -123,8 +135,12 @@ Tulos kirjoita(const Laskutiedot &lasku)
 {
     const auto &myyja = lasku.myyja;
     const auto &ostaja = lasku.ostaja;
-    if (!kelvollinen(myyja) || myyja.ytunnus.isEmpty() || !kelvollinen(ostaja))
-        return {{}, "Tarkista myyjän ja ostajan tunnukset, osoitteet ja verkkolaskutiedot."};
+    const QString myyjanVirhe = tarkistaOsapuoli(myyja, true);
+    if (!myyjanVirhe.isEmpty())
+        return {{}, myyjanVirhe};
+    const QString ostajanVirhe = tarkistaOsapuoli(ostaja, false);
+    if (!ostajanVirhe.isEmpty())
+        return {{}, ostajanVirhe};
     if (lasku.numero.trimmed().isEmpty() || !lasku.paiva.isValid() || !lasku.erapaiva.isValid()
         || lasku.rivit.isEmpty() || (lasku.hyvitys && lasku.alkuperainen.isEmpty()))
         return {{}, "Tarkista laskun numero, päivämäärät, rivit ja hyvityksen alkuperäinen lasku."};

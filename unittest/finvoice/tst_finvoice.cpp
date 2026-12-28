@@ -155,7 +155,17 @@ private slots:
     {
         auto tiedot = lasku();
         tiedot.myyja.valittaja.clear();
-        QVERIFY(Finvoice::kirjoita(tiedot).xml.isEmpty());
+        QCOMPARE(Finvoice::kirjoita(tiedot).virhe, QString("Myyjän tiedoista puuttuu: välittäjätunnus."));
+        tiedot = lasku();
+        tiedot.myyja.ytunnus.clear();
+        tiedot.myyja.katu.clear();
+        tiedot.myyja.postinumero.clear();
+        tiedot.myyja.kaupunki.clear();
+        QCOMPARE(Finvoice::kirjoita(tiedot).virhe,
+                 QString("Myyjän tiedoista puuttuu: Y-tunnus, katuosoite, postinumero, postitoimipaikka."));
+        tiedot = lasku();
+        tiedot.ostaja.osoite.clear();
+        QCOMPARE(Finvoice::kirjoita(tiedot).virhe, QString("Ostajan tiedoista puuttuu: verkkolaskuosoite."));
         tiedot = lasku();
         tiedot.summa += Euro(1);
         QVERIFY(Finvoice::kirjoita(tiedot).xml.isEmpty());
