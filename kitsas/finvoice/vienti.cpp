@@ -12,6 +12,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
@@ -93,6 +94,46 @@ bool paikallinen(const QString &uid, const QString &polku)
         && kp()->asetukset()->uid() == uid && kp()->sqlite()->tiedostopolku() == polku;
 }
 
+bool lahettaja(QWidget *ikkuna, Osapuoli &myyja, const QString &avain, bool muokkaa)
+{
+    const auto tieto = [&](const QString &nimi, int asetus) {
+        const QString arvo = kp()->settings()->value(avain + nimi).toString().trimmed();
+        return arvo.isEmpty() ? kp()->asetukset()->asetus(asetus).trimmed() : arvo;
+    };
+    myyja.osoite = tieto("Osoite", AsetusModel::OvtTunnnus);
+    myyja.valittaja = tieto("Valittaja", AsetusModel::Operaattori);
+    if (!muokkaa && !myyja.osoite.isEmpty() && !myyja.valittaja.isEmpty())
+        return true;
+
+    QDialog valinnat(ikkuna);
+    valinnat.setWindowTitle("Lähettäjän verkkolaskutiedot");
+    QFormLayout lomake(&valinnat);
+    lomake.addRow(new QLabel(kp()->asetukset()->nimi()));
+    QLineEdit osoite(myyja.osoite);
+    QLineEdit valittaja(myyja.valittaja);
+    lomake.addRow("Lähettäjän verkkolaskuosoite", &osoite);
+    lomake.addRow("Lähettäjän välittäjätunnus", &valittaja);
+    QDialogButtonBox napit(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    lomake.addRow(&napit);
+    QObject::connect(&napit, &QDialogButtonBox::accepted, &valinnat, &QDialog::accept);
+    QObject::connect(&napit, &QDialogButtonBox::rejected, &valinnat, &QDialog::reject);
+    if (valinnat.exec() != QDialog::Accepted)
+        return false;
+    myyja.osoite = osoite.text().trimmed();
+    myyja.valittaja = valittaja.text().trimmed();
+    if (myyja.osoite.isEmpty() || myyja.valittaja.isEmpty()) {
+        QMessageBox::warning(ikkuna, "Finvoice", "Anna lähettäjän verkkolaskuosoite ja välittäjätunnus.");
+        return false;
+    }
+    return true;
+}
+
+void tallennaLahettaja(const QString &avain, const Osapuoli &myyja)
+{
+    kp()->settings()->setValue(avain + "Osoite", myyja.osoite);
+    kp()->settings()->setValue(avain + "Valittaja", myyja.valittaja);
+}
+
 void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString &polku, Muoto muoto)
 {
     const auto lasku = tosite.constLasku();
@@ -106,21 +147,8 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
     auto tiedot = laskutiedot(tosite);
     const QString avain = "FinvoiceTiedostot/" + uid + "/";
     auto *asetukset = kp()->settings();
-    QDialog valinnat(ikkuna);
-    valinnat.setWindowTitle("Paikallinen verkkolaskutus");
-    QFormLayout lomake(&valinnat);
-    QLineEdit osoite(asetukset->value(avain + "Osoite", kp()->asetukset()->asetus(AsetusModel::OvtTunnnus)).toString());
-    QLineEdit valittaja(asetukset->value(avain + "Valittaja", kp()->asetukset()->asetus(AsetusModel::Operaattori)).toString());
-    lomake.addRow("Lähettäjän verkkolaskuosoite", &osoite);
-    lomake.addRow("Lähettäjän välittäjätunnus", &valittaja);
-    QDialogButtonBox napit(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    lomake.addRow(&napit);
-    QObject::connect(&napit, &QDialogButtonBox::accepted, &valinnat, &QDialog::accept);
-    QObject::connect(&napit, &QDialogButtonBox::rejected, &valinnat, &QDialog::reject);
-    if (valinnat.exec() != QDialog::Accepted || !paikallinen(uid, polku))
+    if (!lahettaja(ikkuna, tiedot.myyja, avain, false) || !paikallinen(uid, polku))
         return;
-    tiedot.myyja.osoite = osoite.text().trimmed();
-    tiedot.myyja.valittaja = valittaja.text().trimmed();
     const auto tulos = kirjoita(tiedot);
     if (!tulos.virhe.isEmpty()) {
         QMessageBox::warning(ikkuna, "Finvoice", tulos.virhe);
@@ -142,8 +170,7 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
         QMessageBox::warning(ikkuna, "Finvoice", virhe);
         return;
     }
-    asetukset->setValue(avain + "Osoite", tiedot.myyja.osoite);
-    asetukset->setValue(avain + "Valittaja", tiedot.myyja.valittaja);
+    tallennaLahettaja(avain, tiedot.myyja);
     asetukset->setValue(avain + "Hakemisto", QFileInfo(kohde).absolutePath());
     const QString vienti = avain + "Vienti/" + QString::number(tositeId) + "/";
     asetukset->setValue(vienti + "Aika", QDateTime::currentDateTimeUtc());
@@ -151,6 +178,16 @@ void tallenna(QWidget *ikkuna, Tosite &tosite, const QString &uid, const QString
     asetukset->setValue(vienti + "SHA256", QCryptographicHash::hash(tulos.xml, QCryptographicHash::Sha256).toHex());
     QMessageBox::information(ikkuna, "Finvoice", "Lasku vietiin tiedostoon. Lähetä se erikseen Laskumapissa.");
 }
+}
+
+void muokkaaLahettajaa(QWidget *ikkuna)
+{
+    const QString uid = kp()->asetukset()->uid();
+    const QString polku = kp()->sqlite()->tiedostopolku();
+    const QString avain = "FinvoiceTiedostot/" + uid + "/";
+    Osapuoli myyja;
+    if (paikallinen(uid, polku) && lahettaja(ikkuna, myyja, avain, true) && paikallinen(uid, polku))
+        tallennaLahettaja(avain, myyja);
 }
 
 void vieLasku(QWidget *ikkuna, int tositeId, Muoto muoto)

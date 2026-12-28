@@ -66,6 +66,10 @@ LaskulistaWidget::LaskulistaWidget(QWidget *parent) :
     valikko->addAction(tr("Vie Finvoice ja laskukuva (ZIP)"), this, [vie] {
         vie(Finvoice::Muoto::Zip);
     });
+    valikko->addSeparator();
+    valikko->addAction(tr("Lähettäjän verkkolaskutiedot…"), this, [this] {
+        Finvoice::muokkaaLahettajaa(this);
+    });
 #endif
 
     ui->tabs->addTab(QIcon(":/pic/kaytossa.png"),tr("&Kirjanpidossa"));
@@ -199,9 +203,12 @@ void LaskulistaWidget::paivitaNapit()
     int tila = index.data(LaskuTauluModel::TilaRooli).toInt();
 #ifdef Q_OS_WIN
     finvoiceVienti_->setVisible(kp()->yhteysModel() == kp()->sqlite() && (paalehti_ == MYYNTI || paalehti_ == ASIAKAS));
-    finvoiceVienti_->setEnabled(validi && ui->view->selectionModel()->selectedRows().size() == 1
+    const bool voiVieda = validi && ui->view->selectionModel()->selectedRows().size() == 1
         && tila >= Tosite::VALMISLASKU
-        && (tyyppi == TositeTyyppi::MYYNTILASKU || tyyppi == TositeTyyppi::HYVITYSLASKU));
+        && (tyyppi == TositeTyyppi::MYYNTILASKU || tyyppi == TositeTyyppi::HYVITYSLASKU);
+    const auto toiminnot = finvoiceVienti_->menu()->actions();
+    toiminnot.at(0)->setEnabled(voiVieda);
+    toiminnot.at(1)->setEnabled(voiVieda);
 #endif
 
     QDate pvm = index.data(LaskuTauluModel::LaskuPvmRooli).toDate();
