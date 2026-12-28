@@ -1,4 +1,7 @@
 HEADERS += $$PWD/finvoice.h
+HEADERS += $$PWD/tuonti.h
+SOURCES += $$PWD/lukija.cpp $$PWD/pakettituonti.cpp $$PWD/luonnos.cpp
+QT += sql
 SOURCES += $$PWD/finvoice.cpp $$PWD/skeema.cpp
 RESOURCES += $$PWD/finvoice.qrc
 win32:LIBS += -lole32 -loleaut32

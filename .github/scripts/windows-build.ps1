@@ -97,7 +97,7 @@ if ($FinvoiceOnly) {
     $results = Join-Path $work.FullName 'finvoice-tests.txt'
     Invoke-Native $codec @('-o', "$results,txt")
     Get-Content -LiteralPath $results
-    foreach ($test in @('tiedostovienti', 'zipVienti')) {
+    foreach ($test in @('tiedostovienti', 'zipVienti', 'ostolaskuXml', 'ostolaskuZip', 'luonnosTuonti')) {
         if (!(Select-String -LiteralPath $results -Pattern "PASS\s+: FinvoiceTest::$test\(" -Quiet)) {
             throw "The Finvoice test $test did not report a pass."
         }

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "finvoice/finvoice.h"
+#include "finvoice/tuonti.h"
+#include <QSqlQuery>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include "kitsas.h"
 #include "laskutus/viitenumero.h"
 #include <QFile>
@@ -33,6 +37,127 @@ class FinvoiceTest : public QObject
     }
 
 private slots:
+    void ostolaskuXml()
+    {
+        const auto xml = Finvoice::kirjoita(lasku()).xml;
+        Finvoice::Ostolasku osto;
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", xml, osto).isEmpty());
+        QCOMPARE(osto.myyja, lasku().myyja.nimi);
+        QCOMPARE(osto.tunnus, QString("FI12345671"));
+        QCOMPARE(osto.iban, lasku().iban);
+        QCOMPARE(osto.viite, lasku().viite);
+        QCOMPARE(osto.paiva, lasku().paiva);
+        QCOMPARE(osto.erapaiva, lasku().erapaiva);
+        QCOMPARE(osto.summa, 12435);
+        QCOMPARE(osto.verot.size(), 2);
+        QCOMPARE(osto.liitteet.first().data, xml);
+        auto nolla = lasku();
+        auto &rivi = nolla.rivit.last();
+        rivi.alvKoodi = AlvKoodi::ALV0;
+        rivi.alvProsentti = 0;
+        rivi.brutto = rivi.netto;
+        nolla.summa = Euro(12295);
+        const auto nollaXml = Finvoice::kirjoita(nolla).xml;
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", nollaXml, osto).isEmpty());
+        QCOMPARE(osto.verot.first().koodi, QString("Z"));
+        QCOMPARE(osto.verot.first().netto, 1000);
+        const auto sisalto = xml.mid(xml.indexOf("<Finvoice"));
+        const QByteArray soap = "<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'>"
+                                "<s:Body>" + sisalto + "</s:Body></s:Envelope>";
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", soap, osto).isEmpty());
+        const QByteArray vanha = "<?xml version='1.0' encoding='ISO-8859-15'?>" +
+                                QString::fromUtf8(sisalto).toLatin1();
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", vanha, osto).isEmpty());
+        QCOMPARE(osto.myyja, lasku().myyja.nimi);
+        for (const auto &virhe : {xml + xml, xml.chopped(10),
+                                  QByteArray("<!DOCTYPE Finvoice [<!ENTITY x SYSTEM 'file:///test'>]>") + sisalto,
+                                  QByteArray(xml).replace("124,35", "125,35"),
+                                  QByteArray(xml).replace("EUR", "USD")}) {
+            QVERIFY(!Finvoice::lueOstolasku("lasku.xml", virhe, osto).isEmpty());
+            QVERIFY(osto.liitteet.isEmpty());
+        }
+    }
+
+    void ostolaskuZip()
+    {
+        const auto xml = Finvoice::kirjoita(lasku()).xml;
+        const QByteArray pdf = "%PDF-1.4\n%%EOF";
+        QTemporaryDir kansio;
+        const auto nimi = kansio.filePath("lasku.zip");
+        QVERIFY(Finvoice::tallennaZip(nimi, "1001", xml, pdf).isEmpty());
+        QFile tiedosto(nimi);
+        QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+        const auto data = tiedosto.readAll();
+        Finvoice::Ostolasku osto;
+        QVERIFY(Finvoice::lueOstolasku(nimi, data, osto).isEmpty());
+        QCOMPARE(osto.liitteet.size(), 2);
+        QCOMPARE(osto.liitteet.first().data, xml);
+        QCOMPARE(osto.liitteet.last().data, pdf);
+        for (const auto &virhe : {data.chopped(12), QByteArray(data).replace("lasku-", "../abc"),
+                                  QByteArray(data).replace(".pdf", ".xml"),
+                                  QByteArray(data).replace(".pdf", ".exe")})
+            QVERIFY(!Finvoice::lueOstolasku(nimi, virhe, osto).isEmpty());
+    }
+
+    void luonnosTuonti()
+    {
+        QTemporaryDir kansio;
+        auto db = QSqlDatabase::addDatabase("QSQLITE", "tuonti");
+        db.setDatabaseName(kansio.filePath("testi.sqlite"));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec("PRAGMA foreign_keys=ON"));
+        QFile skeema(":/sqlite/luo.sql");
+        QVERIFY(skeema.open(QIODevice::ReadOnly));
+        for (const auto &sql : QString::fromUtf8(skeema.readAll()).split(';')) {
+            if (!sql.trimmed().isEmpty())
+                QVERIFY2(q.exec(sql), qPrintable(sql));
+        }
+        QVERIFY(q.exec("INSERT INTO Tili(numero,tyyppi) VALUES(2960,'B'),(4000,'D'),(4100,'D')"));
+        QVERIFY(q.exec("INSERT INTO Kumppani(nimi,alvtunnus,json) VALUES('Testi','FI12345671','{\"menotili\":4100}')"));
+        const auto xml = Finvoice::kirjoita(lasku()).xml;
+        Finvoice::Ostolasku osto;
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", xml, osto).isEmpty());
+        const Finvoice::Kirjausasetukset asetukset{4000, 2960, true};
+        osto.liitteet.append({"lasku.pdf", "%PDF-1.4\n%%EOF"});
+        QVERIFY(q.exec("CREATE TRIGGER virhe BEFORE INSERT ON Liite WHEN NEW.nimi='lasku.pdf' "
+                       "BEGIN SELECT RAISE(ABORT,'testi'); END"));
+        QVERIFY(!Finvoice::tallennaLuonnos(db, osto, asetukset).tosite);
+        QVERIFY(q.exec("SELECT count(*) FROM Tosite") && q.next());
+        QCOMPARE(q.value(0).toInt(), 0);
+        q.finish();
+        QVERIFY(q.exec("DROP TRIGGER virhe"));
+        const auto tulos = Finvoice::tallennaLuonnos(db, osto, asetukset);
+        QVERIFY2(tulos.tosite, qPrintable(tulos.virhe));
+        QVERIFY(!tulos.huomiot.isEmpty());
+        QVERIFY(q.exec("SELECT tila,viite,json FROM Tosite") && q.next());
+        QCOMPARE(q.value(0).toInt(), 50);
+        QCOMPARE(q.value(1).toString(), osto.viite);
+        QCOMPARE(QJsonDocument::fromJson(q.value(2).toByteArray()).object().value("lasku").toObject()
+                     .value("numero").toString(), osto.numero);
+        QVERIFY(q.exec("SELECT count(*),sum(debetsnt),sum(kreditsnt),max(tili) FROM Vienti") && q.next());
+        QCOMPARE(q.value(0).toInt(), 3);
+        QCOMPARE(q.value(1).toInt(), 12435);
+        QCOMPARE(q.value(2).toInt(), 12435);
+        QCOMPARE(q.value(3).toInt(), 4100);
+        QVERIFY(q.exec("SELECT data FROM Liite ORDER BY id") && q.next());
+        QCOMPARE(q.value(0).toByteArray(), xml);
+        QVERIFY(q.next());
+        QCOMPARE(q.value(0).toByteArray(), osto.liitteet.last().data);
+        q.finish();
+        db.close();
+        QVERIFY(db.open());
+        q = QSqlQuery(db);
+        osto.liitteet.removeLast();
+        QVERIFY(!Finvoice::tallennaLuonnos(db, osto, asetukset).tosite);
+        QVERIFY(Finvoice::lueOstolasku("lasku.xml", xml + "\n", osto).isEmpty());
+        QVERIFY(Finvoice::tallennaLuonnos(db, osto, asetukset).virhe.contains("versio"));
+        QVERIFY(q.exec("SELECT count(*) FROM Tosite") && q.next());
+        QCOMPARE(q.value(0).toInt(), 1);
+        q.finish();
+        db.close();
+    }
+
     void laskuXml()
     {
         const auto tulos = Finvoice::kirjoita(lasku());
@@ -149,6 +274,10 @@ private slots:
         QVERIFY(tulos.xml.contains("INV02</InvoiceTypeCode>"));
         QVERIFY(tulos.xml.contains("999</OriginalInvoiceNumber>"));
         QVERIFY(tulos.xml.contains("-112,95</EpiInstructedAmount>"));
+        Finvoice::Ostolasku osto;
+        QVERIFY(Finvoice::lueOstolasku("hyvitys.xml", tulos.xml, osto).isEmpty());
+        QVERIFY(osto.hyvitys);
+        QCOMPARE(osto.summa, -11295);
     }
 
     void virheellisetTiedot()

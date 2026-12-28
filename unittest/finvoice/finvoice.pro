@@ -3,6 +3,7 @@ CONFIG += qt console testcase c++17
 TEMPLATE = app
 INCLUDEPATH += $$PWD/../../kitsas
 include(../../kitsas/finvoice/finvoice.pri)
+RESOURCES += ../../kitsas/sqlite/sqlite.qrc
 SOURCES += tst_finvoice.cpp \
     ../../kitsas/model/euro.cpp \
     ../../kitsas/laskutus/iban.cpp \
