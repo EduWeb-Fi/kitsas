@@ -144,9 +144,15 @@ Tulos kirjoita(const Laskutiedot &lasku)
     if (lasku.numero.trimmed().isEmpty() || !lasku.paiva.isValid() || !lasku.erapaiva.isValid()
         || lasku.rivit.isEmpty() || (lasku.hyvitys && lasku.alkuperainen.isEmpty()))
         return {{}, "Tarkista laskun numero, päivämäärät, rivit ja hyvityksen alkuperäinen lasku."};
-    if (!IbanValidator::kelpaako(lasku.iban) || !ViiteValidator::kelpaako(lasku.viite)
-        || !QRegularExpression("^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$").match(lasku.bic).hasMatch())
-        return {{}, "Tarkista IBAN, BIC ja viitenumero."};
+    if (lasku.iban.isEmpty())
+        return {{}, "Laskun IBAN puuttuu. Lisää pankkitilin IBAN kohdassa Tililuettelo ja valitse "
+                    "yksi tilinumero kohdassa Laskutus → Tulosta laskuille → Tilinumerot."};
+    if (!IbanValidator::kelpaako(lasku.iban))
+        return {{}, "Tarkista laskun IBAN."};
+    if (!QRegularExpression("^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$").match(lasku.bic).hasMatch())
+        return {{}, "Pankin BIC puuttuu tai on virheellinen. Tarkista BIC pankkitilin tiedoista kohdassa Tililuettelo."};
+    if (!ViiteValidator::kelpaako(lasku.viite))
+        return {{}, "Tarkista laskun viitenumero."};
 
     QMap<double, Veroryhma> ryhmat;
     Euro netto, vero;

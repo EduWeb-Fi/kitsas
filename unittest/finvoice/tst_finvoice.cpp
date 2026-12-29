@@ -307,8 +307,15 @@ private slots:
         tiedot.rivit.first().alvKoodi = AlvKoodi::MYYNNIT_MARGINAALI;
         QVERIFY(Finvoice::kirjoita(tiedot).xml.isEmpty());
         tiedot = lasku();
+        tiedot.iban.clear();
+        tiedot.bic.clear();
+        QVERIFY(Finvoice::kirjoita(tiedot).virhe.contains("Tilinumerot"));
+        tiedot = lasku();
+        tiedot.bic.clear();
+        QVERIFY(Finvoice::kirjoita(tiedot).virhe.contains("BIC"));
+        tiedot = lasku();
         tiedot.viite = "1234";
-        QVERIFY(Finvoice::kirjoita(tiedot).xml.isEmpty());
+        QVERIFY(Finvoice::kirjoita(tiedot).virhe.contains("viitenumero"));
         QVERIFY(!Finvoice::tarkistaSkeema("<Finvoice Version=\"3.0\"/>").isEmpty());
     }
 };
