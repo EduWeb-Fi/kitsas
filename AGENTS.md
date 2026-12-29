@@ -2,6 +2,7 @@
 
 ## Windows builds
 
+- Before pushing or compiling a new EW version, increment `KITSAS_EW_VERSION` in `kitsas/ewversio.h` once for that version. Use at most three numeric components. For a minor change, go from `0.1` to `0.1.1`, then `0.1.2`. Check against the previous build before starting the next one.
 GitHub Actions runs the Windows x64 workflow on branch and tag pushes and on manual dispatch. Builds can take more than 30 minutes.
 
 - Keep changes local while a build is running. Wait for Jari to tell you when to continue before pushing or starting another run.

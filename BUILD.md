@@ -6,6 +6,8 @@ The Windows package verifies the combined version reported by `kitsas.exe --vers
 
 ## GitHub Actions
 
+Before pushing or compiling a new EW version, increment `KITSAS_EW_VERSION` in `kitsas/ewversio.h`. Use up to three numeric components. A minor change from `0.1` to `0.1.1` gives the ZIP prefix `Kitsas-EW-5.12-ew.0.1.1-`.
+
 Open **Actions → Windows x64 build** in the fork. Pushing a branch or tag starts a run. **Run workflow** becomes available once the workflow is present on the default branch. Download **kitsas-windows-x64** from the completed run and extract the contained release ZIP. Start `Kitsas\kitsas.exe` from the extracted folder.
 
 The workflow uses the `windows-2022` x64 hosted image with Visual Studio 2022 and the Windows SDK. It installs Qt 6.8.3 with QMake, uses pinned Python and aqtinstall versions, and checks the OpenJPEG and jom downloads against recorded SHA-256 digests. jom runs MSVC compilation in parallel. GitHub updates the runner image's compiler and SDK servicing versions. The package records the actual compiler tools and SDK versions, so this procedure reproduces the toolchain family and inputs without promising byte-identical outputs.
