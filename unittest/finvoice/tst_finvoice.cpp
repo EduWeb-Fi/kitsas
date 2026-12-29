@@ -119,7 +119,7 @@ private slots:
         Finvoice::Ostolasku osto;
         QVERIFY(Finvoice::lueOstolasku("lasku.xml", xml, osto).isEmpty());
         const Finvoice::Kirjausasetukset asetukset{4000, 2960, true};
-        osto.liitteet.append({"lasku.pdf", "%PDF-1.4\n%%EOF"});
+        osto.liitteet.append(Finvoice::LiiteTiedosto{"lasku.pdf", "%PDF-1.4\n%%EOF"});
         QVERIFY(q.exec("CREATE TRIGGER virhe BEFORE INSERT ON Liite WHEN NEW.nimi='lasku.pdf' "
                        "BEGIN SELECT RAISE(ABORT,'testi'); END"));
         QVERIFY(!Finvoice::tallennaLuonnos(db, osto, asetukset).tosite);
