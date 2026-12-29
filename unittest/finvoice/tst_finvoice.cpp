@@ -316,6 +316,11 @@ private slots:
         tiedot = lasku();
         tiedot.viite = "1234";
         QVERIFY(Finvoice::kirjoita(tiedot).virhe.contains("viitenumero"));
+        tiedot = lasku();
+        tiedot.rivit.first().nimike.clear();
+        QVERIFY(Finvoice::kirjoita(tiedot).virhe.contains("Nimike"));
+        tiedot.rivit.first().nimike = "Palvelu";
+        QVERIFY(Finvoice::kirjoita(tiedot).virhe.isEmpty());
         QVERIFY(!Finvoice::tarkistaSkeema("<Finvoice Version=\"3.0\"/>").isEmpty());
     }
 };

@@ -160,11 +160,13 @@ Tulos kirjoita(const Laskutiedot &lasku)
     for (auto &rivi : rivit) {
         if (verokoodi(rivi).isEmpty() || (rivi.alvProsentti > 0 && myyja.alvtunnus.isEmpty()))
             return {{}, "Laskun ALV-käsittelyä ei tueta tai myyjän ALV-tunnus puuttuu."};
-        if (rivi.nimike.trimmed().isEmpty() || (rivi.yksikko.isEmpty() && rivi.unKoodi.isEmpty())
+        if (rivi.nimike.trimmed().isEmpty())
+            return {{}, "Laskuriviltä puuttuu nimike. Täytä Nimike-kenttä laskun rivillä."};
+        if ((rivi.yksikko.isEmpty() && rivi.unKoodi.isEmpty())
             || !std::isfinite(rivi.maara) || !std::isfinite(rivi.yksikkohinta)
             || !std::isfinite(rivi.alennusProsentti) || rivi.maara == 0 || rivi.yksikkohinta < 0
             || rivi.alennusProsentti < 0 || rivi.alennusProsentti > 100)
-            return {{}, "Tarkista laskurivin nimike, yksikkö, määrä, hinta ja alennus."};
+            return {{}, "Tarkista laskurivin yksikkö, määrä, hinta ja alennus."};
         const Euro rivivero = rivi.brutto - rivi.netto;
         const double nettoEnnenPyoristysta = rivi.maara * rivi.yksikkohinta;
         const Euro odotettuNetto = rivi.alennusProsentti > 0

@@ -75,8 +75,10 @@ Laskutiedot laskutiedot(Tosite &tosite)
     if (tiedot.bic.isEmpty())
         tiedot.bic = Iban(tiedot.iban).bic();
 
-    for (int i = 0; i < tosite.rivit()->rowCount(); ++i) {
-        const auto rivi = tosite.rivit()->rivi(i);
+    // The editor also contains an empty input row. Export the same rows as the saved voucher.
+    const auto rivit = tosite.rivit()->rivit();
+    for (const auto &rivitiedot : rivit) {
+        const TositeRivi rivi(rivitiedot.toMap());
         const auto netto = Euro::fromDouble(rivi.nettoYhteensa());
         tiedot.rivit.append({rivi.nimike(), rivi.kuvaus(), rivi.yksikko(), rivi.unKoodi(),
                              rivi.myyntiKpl(), rivi.aNetto(), rivi.aleProsentti(),

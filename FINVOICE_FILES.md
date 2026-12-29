@@ -1,5 +1,7 @@
 # Local Finvoice files on Windows 11
 
+When preparing disposable test databases, give each organisation a distinct name and database UID. Prepopulate the seller's Finnish business ID, VAT status, postal address, bank account with IBAN and BIC, and the single invoice account selection. Use synthetic data and verify the saved settings before testing.
+
 ## Purchase import
 
 In a local database, open the purchase list and select **Tuo verkkolasku**. Choose one or more files or drop them onto the button. Each successful file creates a separate **Meno** draft. The first draft opens for editing. Find the others in **Selaa → Luonnokset**. The purchase ledger lists posted entries.
@@ -24,7 +26,7 @@ The local sales list offers two export formats for one saved sales invoice or cr
 
 1. Extract the Windows x64 package. Open a writable copy of a synthetic local database outside protected folders. Keep the network disconnected and use the free local workflow.
 2. Set up a Finnish seller with a valid business ID and postal address. In **Tililuettelo**, edit the bank account and enter the IBAN under **Pankkitili**. Check the BIC that Kitsas fills in and enter it manually if needed. In **Laskutus → Tulosta laskuille → Tilinumerot**, select one account for the test. Use a customer with a Finnish address, e-invoice address and intermediary. Save an ordinary sales invoice with a reference, a due date and a standard VAT line.
-3. Select the saved invoice in **Laskutus**. Open **Vie Finvoice** and choose **Vie Finvoice (XML)**. If prompted, enter your organization's sender address and intermediary. Check the XML for the invoice date, terms, reference, recipient and totals. Repeat the export and verify that the save dialog opens directly. Use **Vie Finvoice → Lähettäjän verkkolaskutiedot…** to edit the sender details for the current database.
+3. Fill in **Nimike** on the priced line and save. Reopen the invoice and leave the empty input row in place. Select the saved invoice in **Laskutus**. Open **Vie Finvoice** and choose **Vie Finvoice (XML)**. If prompted, enter your organization's sender address and intermediary. Check that the XML contains only the saved invoice lines, then check the invoice date, terms, reference, recipient and totals. Repeat the export and verify that the save dialog opens directly. Use **Vie Finvoice → Lähettäjän verkkolaskutiedot…** to edit the sender details for the current database.
 4. Cancel a repeat export at the overwrite prompt and verify the earlier file is intact. Export again to another path and check the invoice number, voucher count and delivery status. Switch to a second database and check that the first organization's sender settings are absent.
 5. Test a missing address and an unsupported VAT treatment. Expect a Finnish error and no new output file. Check an ordinary credit note against its original invoice.
 6. Select the same invoice and choose **Vie Finvoice ja laskukuva (ZIP)**. Open the archive and check that it contains only `lasku-1001.xml` and `lasku-1001.pdf` for invoice 1001. Confirm the invoice number, amount, reference and recipient agree across both files. Cancel an overwrite and verify the previous ZIP is intact.
