@@ -2,7 +2,7 @@
 
 ## Purchase import
 
-In a local database, open the purchase list and select **Tuo verkkolasku**. Choose one or more files or drop them onto the button. Each successful file creates a separate **Meno** draft. The first draft opens for editing. Find the others in **Kirjaus** under drafts. The purchase ledger lists posted entries.
+In a local database, open the purchase list and select **Tuo verkkolasku**. Choose one or more files or drop them onto the button. Each successful file creates a separate **Meno** draft. The first draft opens for editing. Find the others in **Selaa → Luonnokset**. The purchase ledger lists posted entries.
 
 Review the supplier, IBAN, reference, due date, expense account, VAT and dimensions before posting. Import uses the invoice date for the voucher date and the configured purchase payable account. It suggests the matched supplier's expense account or the database default. A missing expense account requires manual selection. Import leaves supplier records untouched. The XML and available attachments are stored as original bytes in the voucher.
 
@@ -12,7 +12,7 @@ The first successful import creates the local `EwFinvoiceTuonti` table in the sa
 
 ### Windows acceptance checks
 
-1. Use a disposable test database with an expense account and purchase payable account. Import an Apix XML and a different invoice's ZIP together. Review the file results, open both drafts and check the payment fields, attachments and balanced totals. Confirm the purchase ledger has no new posted entries.
+1. Use a disposable test database with an expense account and purchase payable account. In **Selaa → Luonnokset**, select a date range covering both invoice dates. Import an Apix XML and a different invoice's ZIP together. Review the file results and close the first draft with **Peru**. Return to **Selaa → Luonnokset** and check that both drafts appear without clicking the calendar. Open both drafts and check the payment fields, attachments and balanced totals. Confirm the purchase ledger has no new posted entries.
 2. Change the account or project and save the draft. Close and reopen the database. Check the edits, then import the corresponding XML and ZIP again. Verify that neither creates another draft. Repeat with a second test database to check isolation.
 3. Check a credit, a mixed-rate invoice and a changed supplier IBAN. Verify the warning and supplier record. Test malformed XML and a ZIP with two XML files. Confirm that each failed file leaves no draft or attachments.
 

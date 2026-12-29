@@ -403,9 +403,12 @@ void LaskulistaWidget::tuoVerkkolaskut(const QStringList &polut)
         }
         raportti.append(tieto.fileName() + "\n" + viesti);
     }
+    if (ensimmainen)
+        emit kp()->kirjanpitoaMuokattu();
+
     QMessageBox ilmoitus(QMessageBox::Information, tr("Tuo verkkolasku"), {}, QMessageBox::Ok, this);
     ilmoitus.setTextFormat(Qt::PlainText);
-    ilmoitus.setText(tr("Tarkista luonnokset ennen kirjaamista. Löydät ne Kirjaus-näkymästä."));
+    ilmoitus.setText(tr("Tarkista luonnokset ennen kirjaamista. Löydät ne Selaa-näkymän Luonnokset-välilehdeltä."));
     ilmoitus.setDetailedText(raportti.join("\n\n"));
     if (raportti.size() == 1)
         ilmoitus.setText(raportti.first());
