@@ -58,6 +58,7 @@
 #include <QJsonDocument>
 #include <QTimer>
 #include <QSortFilterProxyModel>
+#include <QItemSelectionModel>
 
 #include "tilaus/tilauswizard.h"
 #include "versio.h"
@@ -128,6 +129,14 @@ AloitusSivu::AloitusSivu(QWidget *parent) :
     QSortFilterProxyModel* sqliteproxy = new QSortFilterProxyModel(this);
     sqliteproxy->setSourceModel( kp()->sqlite());
     ui->viimeisetView->setModel( sqliteproxy );
+    ui->viimeinenPolkuLabel->hide();
+    connect(ui->viimeisetView->selectionModel(), &QItemSelectionModel::currentChanged,
+            this, [this](const QModelIndex &index) {
+        const QString polku = index.data(Qt::AccessibleDescriptionRole).toString();
+        ui->viimeinenPolkuLabel->setText(polku);
+        ui->viimeinenPolkuLabel->setVisible(!polku.isEmpty());
+    });
+    connect(sqliteproxy, &QAbstractItemModel::modelReset, ui->viimeinenPolkuLabel, &QLabel::hide);
     sqliteproxy->setSortRole(Qt::DisplayRole);
     sqliteproxy->setSortCaseSensitivity(Qt::CaseInsensitive);
 
