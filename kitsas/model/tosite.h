@@ -63,7 +63,8 @@ public:
         KOMMENTIT,
         KOMMENTTI,
         TILIOTERIVI,
-        MAVENTAID
+        MAVENTAID,
+        EWFINVOICE
     };
 
     enum Virheet {

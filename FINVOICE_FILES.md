@@ -14,7 +14,7 @@ The first successful import creates the local `EwFinvoiceTuonti` table in the sa
 
 1. Use a disposable test database with an expense account and purchase payable account. In **Selaa → Luonnokset**, select a date range covering both invoice dates. Import an Apix XML and a different invoice's ZIP together. Review the file results and close the first draft with **Peru**. Return to **Selaa → Luonnokset** and check that both drafts appear without clicking the calendar. Open both drafts and check the payment fields, attachments and balanced totals. Confirm the purchase ledger has no new posted entries.
 2. Change the account or project and save the draft. Close and reopen the database. Check the edits, then import the corresponding XML and ZIP again. Verify that neither creates another draft. Repeat with a second test database to check isolation.
-3. Check a credit, a mixed-rate invoice and a changed supplier IBAN. Verify the warning and supplier record. Test malformed XML and a ZIP with two XML files. Confirm that each failed file leaves no draft or attachments.
+3. Check a credit, a mixed-rate invoice and a changed supplier IBAN. Reopen the draft and compare **Laskun IBAN** with the XML. Check that the warning appears below the invoice IBAN and that the supplier record still has the original IBAN. Test malformed XML and a ZIP with two XML files. Confirm that each failed file leaves no draft or attachments.
 
 ## Sales export
 

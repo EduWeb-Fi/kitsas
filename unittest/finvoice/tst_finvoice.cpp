@@ -133,8 +133,13 @@ private slots:
         QVERIFY(q.exec("SELECT tila,viite,json FROM Tosite") && q.next());
         QCOMPARE(q.value(0).toInt(), 50);
         QCOMPARE(q.value(1).toString(), osto.viite);
-        QCOMPARE(QJsonDocument::fromJson(q.value(2).toByteArray()).object().value("lasku").toObject()
-                     .value("numero").toString(), osto.numero);
+        const auto tiedot = QJsonDocument::fromJson(q.value(2).toByteArray()).toVariant().toMap();
+        const auto laskutiedot = tiedot.value("lasku").toMap();
+        QCOMPARE(laskutiedot.value("numero").toString(), osto.numero);
+        QCOMPARE(laskutiedot.value("iban").toString(), osto.iban);
+        const auto huomiot = tiedot.value("ewFinvoice").toMap().value("huomiot").toStringList();
+        QCOMPARE(huomiot, tulos.huomiot);
+        QVERIFY(huomiot.join("\n").contains(osto.iban));
         QVERIFY(q.exec("SELECT count(*),sum(debetsnt),sum(kreditsnt),max(tili) FROM Vienti") && q.next());
         QCOMPARE(q.value(0).toInt(), 3);
         QCOMPARE(q.value(1).toInt(), 12435);

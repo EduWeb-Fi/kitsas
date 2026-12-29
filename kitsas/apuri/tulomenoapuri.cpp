@@ -222,6 +222,16 @@ void TuloMenoApuri::teeReset()
     ui->erapaivaEdit->setDate( tosite()->erapvm());    
     ui->laskuNumeroEdit->setText( tosite()->laskuNumero());
 
+    const auto finvoice = tosite()->data(Tosite::EWFINVOICE).toMap();
+    const QString iban = tosite()->lasku().iban();
+    const bool naytaIban = menoa && !finvoice.isEmpty() && !iban.isEmpty();
+    ui->laskunIbanLabel->setVisible(naytaIban);
+    ui->laskunIbanEdit->setVisible(naytaIban);
+    ui->laskunIbanEdit->setText(naytaIban ? iban : QString());
+    const auto huomiot = finvoice.value("huomiot").toStringList();
+    ui->finvoiceHuomiot->setText(huomiot.join("\n"));
+    ui->finvoiceHuomiot->setVisible(menoa && !huomiot.isEmpty());
+
     if( tosite()->kumppani() || !tosite()->kumppaninimi().isEmpty())
         ui->asiakasToimittaja->valitse(tosite()->kumppanimap());
     else
