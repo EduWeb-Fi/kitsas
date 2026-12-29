@@ -2,6 +2,8 @@
 
 When preparing disposable test databases, give each organisation a distinct name and database UID. Prepopulate the seller's Finnish business ID, VAT status, postal address, bank account with IBAN and BIC, and the single invoice account selection. Use synthetic data and verify the saved settings before testing.
 
+Check the account names in the selected chart before setting the supplier's expense account. In the `oy.kitsas` sample, use **4000 Ostot** for ordinary purchases or **4010 Ostot 2** to test a supplier override of the 4000 default. Account 4100 covers taxes and fees on imports from Åland.
+
 ## Purchase import
 
 In a local database, open the purchase list and select **Tuo verkkolasku**. Choose one or more files or drop them onto the button. Each successful file creates a separate **Meno** draft. The first draft opens for editing. Find the others in **Selaa → Luonnokset**. The purchase ledger lists posted entries.

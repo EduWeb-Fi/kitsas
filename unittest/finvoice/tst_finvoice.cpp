@@ -113,8 +113,8 @@ private slots:
             if (!sql.trimmed().isEmpty())
                 QVERIFY2(q.exec(sql), qPrintable(sql));
         }
-        QVERIFY(q.exec("INSERT INTO Tili(numero,tyyppi) VALUES(2960,'B'),(4000,'D'),(4100,'D')"));
-        QVERIFY(q.exec("INSERT INTO Kumppani(nimi,alvtunnus,json) VALUES('Testi','FI12345671','{\"menotili\":4100}')"));
+        QVERIFY(q.exec("INSERT INTO Tili(numero,tyyppi) VALUES(2960,'B'),(4000,'D'),(4010,'D')"));
+        QVERIFY(q.exec("INSERT INTO Kumppani(nimi,alvtunnus,json) VALUES('Testi','FI12345671','{\"menotili\":4010}')"));
         const auto xml = Finvoice::kirjoita(lasku()).xml;
         Finvoice::Ostolasku osto;
         QVERIFY(Finvoice::lueOstolasku("lasku.xml", xml, osto).isEmpty());
@@ -144,7 +144,7 @@ private slots:
         QCOMPARE(q.value(0).toInt(), 3);
         QCOMPARE(q.value(1).toInt(), 12435);
         QCOMPARE(q.value(2).toInt(), 12435);
-        QCOMPARE(q.value(3).toInt(), 4100);
+        QCOMPARE(q.value(3).toInt(), 4010);
         QVERIFY(q.exec("SELECT data FROM Liite ORDER BY id") && q.next());
         QCOMPARE(q.value(0).toByteArray(), xml);
         QVERIFY(q.next());
