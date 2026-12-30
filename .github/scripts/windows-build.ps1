@@ -170,13 +170,17 @@ try {
         # Only preconfigure the fresh runner profile. Keep local user settings out of the build.
         $settingsKey = 'HKCU:\Software\Kitsas oy\Kitsas'
         New-Item -Path $settingsKey -Force | Out-Null
-        New-ItemProperty -Path $settingsKey -Name 'ViimeksiVersiolla' -Value $displayVersion -Force | Out-Null
+        New-ItemProperty -Path $settingsKey -Name 'uiKieli' -Value 'sv' -Force | Out-Null
+        New-ItemProperty -Path $settingsKey -Name 'AuthKey' -Value 'test,placeholder' -Force | Out-Null
         $fixture = Join-Path $work.FullName 'smoke-test.kitsas'
         $smokeLog = Join-Path $work.FullName 'smoke-test.log'
         Copy-Item -LiteralPath (Join-Path $repo 'unittest/data/oy.kitsas') -Destination $fixture
-        $smokeArgs = '--api http://127.0.0.1:1 --log "{0}" "{1}"' -f $smokeLog, $fixture
-        $process = Start-Process -FilePath $packagedExe -ArgumentList $smokeArgs -WorkingDirectory $package.FullName -WindowStyle Hidden -PassThru
+        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+        $process = $null
         try {
+            $listener.Start()
+            $smokeArgs = '--api http://127.0.0.1:{0} --log "{1}" "{2}"' -f $listener.LocalEndpoint.Port, $smokeLog, $fixture
+            $process = Start-Process -FilePath $packagedExe -ArgumentList $smokeArgs -WorkingDirectory $package.FullName -WindowStyle Hidden -PassThru
             $deadline = [DateTime]::UtcNow.AddSeconds(40)
             do {
                 if ($process.HasExited) { throw "Kitsas exited while opening the fixture: $($process.ExitCode)" }
@@ -185,9 +189,17 @@ try {
                 if (!$opened) { Start-Sleep -Milliseconds 500 }
             } until ($opened -or [DateTime]::UtcNow -ge $deadline)
             if (!$opened) { throw 'The local Kitsas database did not reach the SQLite initialization route.' }
-            Write-Host 'Packaged Kitsas opened the upstream SQLite fixture.'
+            # Allow the former 100 ms update and 500 ms login timers time to fire.
+            Start-Sleep -Milliseconds 1000
+            if ($process.HasExited) { throw 'Kitsas exited during the startup check.' }
+            if ($listener.Pending()) { throw 'Kitsas contacted the cloud API during local startup.' }
+            if ((Get-ItemPropertyValue -Path $settingsKey -Name 'uiKieli') -ne 'fi') {
+                throw 'Kitsas did not start in Finnish.'
+            }
+            Write-Host 'Packaged Kitsas opened the SQLite fixture in Finnish without contacting the cloud API.'
         } finally {
-            if (!$process.HasExited) { Stop-Process -InputObject $process }
+            $listener.Stop()
+            if ($process -and !$process.HasExited) { Stop-Process -InputObject $process }
         }
     }
 } finally {

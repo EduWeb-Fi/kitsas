@@ -98,7 +98,7 @@ signals:
 
 protected:
     void initLoginService();
-    enum PilviPino { KIRJAUDU, LISTA, SISAANTULO };    
+    enum PilviPino { KIRJAUDU, LISTA };
 
 protected:
     Ui::Aloitus *ui;

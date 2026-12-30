@@ -496,6 +496,13 @@ color: rgb(0, 0, 0);</string>
                  </widget>
                 </item>
                 <item>
+                 <widget class="QPushButton" name="keyLoginButton">
+                  <property name="text">
+                   <string>Kirjaudu tallennetulla tunnuksella</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <widget class="QPushButton" name="loginButton">
                   <property name="enabled">
                    <bool>false</bool>

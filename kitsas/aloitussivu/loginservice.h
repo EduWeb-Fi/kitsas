@@ -20,9 +20,7 @@ public:
     void registerWidgets( QLineEdit* emailEdit, QLineEdit* passwordEdit,
                           QLabel* messageLabel, QCheckBox* rememberBox,
                           QPushButton* loginButon, QPushButton* forgotButton,
-                          QLabel* passwordLabel);
-
-    void keyLogin();
+                          QLabel* passwordLabel, QPushButton* keyLoginButton);
 
     static QString verkkovirheteksti(QNetworkReply::NetworkError virhe, const QString &virheTeksti);
 
@@ -37,6 +35,7 @@ private:
     void paivitaTilat();
 
     void login();
+    void keyLogin();
     void loginVastaus();
 
     void request2fa(const QVariantMap& map);

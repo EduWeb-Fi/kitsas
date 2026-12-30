@@ -38,7 +38,6 @@
 #include <QCommandLineParser>
 #include <QtEnvironmentVariables>
 
-#include "aloitussivu/tervetulodialogi.h"
 #include "maaritys/ulkoasumaaritys.h"
 #include "pilvi/pilvimodel.h"
 
@@ -160,14 +159,9 @@ int main(int argc, char *argv[])
     if( parser.isSet("pro") ||  PRO_VERSIO ) {
         PilviKayttaja::asetaVersioMoodi(PilviKayttaja::PRO);
         ToffeeLogin loginDlg;
-        if(loginDlg.keyExec() != QDialog::Accepted) {
+        if(loginDlg.exec() != QDialog::Accepted) {
             return 0;
-        }        
-    } else if( kp()->settings()->value("ViimeksiVersiolla").toString() != a.applicationVersion()  ) {
-        TervetuloDialogi tervetuloa;
-        if( tervetuloa.exec() != QDialog::Accepted)
-            return 0;
-        kp()->settings()->setValue("ViimeksiVersiolla", a.applicationVersion());
+        }
     }
     a.setProperty("demo", parser.isSet("demo"));
 

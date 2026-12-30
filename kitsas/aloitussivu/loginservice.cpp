@@ -22,17 +22,16 @@
 
 #include "versio.h"
 #include "kaksivaihedialog.h"
-#include "pilvi/paivitysinfo.h"
 
 LoginService::LoginService(QWidget *parent)
     : QObject{parent}
 {
     connect( kp()->pilvi(), &PilviModel::kirjauduttu, this, &LoginService::kirjauduttu);
-    connect( kp()->pilvi()->paivitysInfo(), &PaivitysInfo::verkkovirhe, this, &LoginService::verkkovirhe);   
 }
 
 void LoginService::registerWidgets(QLineEdit *emailEdit, QLineEdit *passwordEdit, QLabel *messageLabel, QCheckBox *rememberBox,
-                                   QPushButton *loginButon, QPushButton *forgotButton, QLabel *passwordLabel)
+                                  QPushButton *loginButon, QPushButton *forgotButton, QLabel *passwordLabel,
+                                  QPushButton *keyLoginButton)
 {
     emailEdit_ = emailEdit;
     passwordEdit_ = passwordEdit;
@@ -41,6 +40,9 @@ void LoginService::registerWidgets(QLineEdit *emailEdit, QLineEdit *passwordEdit
     loginButton_ = loginButon;
     forgetButton_ = forgotButton;
     passwordLabel_ = passwordLabel;
+    keyLoginButton->setVisible(kp()->settings()->contains("AuthKey") && !kp()->pilvi()->kayttaja());
+    connect(keyLoginButton, &QPushButton::clicked, this, &LoginService::keyLogin);
+    connect(keyLoginButton, &QPushButton::clicked, keyLoginButton, &QPushButton::hide);
 
     emailEdit_->setValidator(new QRegularExpressionValidator(emailRE, this));
 
@@ -280,7 +282,6 @@ void LoginService::auth(QVariantMap map)
     map.insert("application", qApp->applicationName());
     map.insert("version", QStringLiteral(KITSAS_VERSIO));
     map.insert("build", KITSAS_BUILD);
-    map.insert("os", QSysInfo::prettyProductName());
 
     QNetworkAccessManager *mng = kp()->networkManager();
 

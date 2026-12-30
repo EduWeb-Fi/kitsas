@@ -17,7 +17,6 @@
 #include "pilvimodel.h"
 #include "db/kirjanpito.h"
 #include "pilvikysely.h"
-#include "paivitysinfo.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -42,8 +41,7 @@
 
 PilviModel::PilviModel(QObject *parent, const QString &token) :
     YhteysModel (parent),
-    kayttajaToken_(token),
-    paivitysInfo_{new PaivitysInfo(this)}
+    kayttajaToken_(token)
 {
     // Tokenilla alustettaessa ollaan PilveenSiirron yksityisessä kirjoituspilvessä
     if( token.isEmpty() ) {
@@ -252,13 +250,7 @@ QString PilviModel::service(const QString &serviceName) const
     const QString cloudService = nykyPilvi_.service(serviceName);
     if( !cloudService.isEmpty()) return cloudService;
 
-    const QString userService = kayttaja_.service(serviceName);
-    if( !userService.isEmpty()) return userService;
-
-    const QString infoService = paivitysInfo_->service(serviceName);
-    if( !infoService.isEmpty()) return infoService;
-
-    return QString();
+    return kayttaja_.service(serviceName);
 }
 
 

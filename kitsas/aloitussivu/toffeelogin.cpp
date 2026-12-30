@@ -26,7 +26,7 @@ ToffeeLogin::ToffeeLogin(QWidget *parent) :
                                    ui->muistaBox,
                                    ui->loginNappi,
                                    ui->unohdusNappi,
-                                   ui->salaLabel);
+                                   ui->salaLabel, ui->keyLoginButton);
 
 }
 
@@ -43,12 +43,6 @@ int ToffeeLogin::exec()
 void ToffeeLogin::reject()
 {
     qApp->exit(0);
-}
-
-int ToffeeLogin::keyExec()
-{
-    loginService->keyLogin();
-    return exec();
 }
 
 void ToffeeLogin::vaihdaKieli()

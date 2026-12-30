@@ -20,7 +20,6 @@ public:
 
     int exec() override;
     void reject() override;
-    int keyExec();
 
 private:
     void vaihdaKieli();

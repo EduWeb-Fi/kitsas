@@ -19,7 +19,6 @@
 #include <QStringList>
 #include <QSqlQuery>
 #include <QSslSocket>
-#include <QNetworkRequest>
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -35,9 +34,6 @@
 #include <QDialog>
 #include <QDebug>
 
-
-#include <QSettings>
-#include <QSysInfo>
 
 #include "pilvi/paivitysinfo.h"
 #include "ui_aboutdialog.h"
@@ -56,7 +52,6 @@
 #include "kirjanpitodelegaatti.h"
 
 #include <QJsonDocument>
-#include <QTimer>
 #include <QSortFilterProxyModel>
 #include <QItemSelectionModel>
 
@@ -172,10 +167,6 @@ AloitusSivu::AloitusSivu(QWidget *parent) :
 
     if( kp()->pilvi()->kayttaja()) {
         kirjauduttu( kp()->pilvi()->kayttaja() );
-    } else if( kp()->settings()->contains("AuthKey")) {
-        ui->pilviPino->setCurrentIndex(SISAANTULO);
-        qApp->processEvents();
-        QTimer::singleShot(500, login_, &LoginService::keyLogin );
     }
 
 }
@@ -602,7 +593,7 @@ void AloitusSivu::initLoginService()
 {
     login_->registerWidgets( ui->emailEdit, ui->salaEdit,
                              ui->palvelinvirheLabel, ui->muistaCheck,
-                            ui->loginButton, ui->salasanaButton, ui->salaLabel
+                            ui->loginButton, ui->salasanaButton, ui->salaLabel, ui->keyLoginButton
                             );
 
 }
