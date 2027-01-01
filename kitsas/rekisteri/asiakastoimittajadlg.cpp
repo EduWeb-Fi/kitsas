@@ -24,7 +24,6 @@
 #include "validator/ytunnusvalidator.h"
 #include "model/lasku.h"
 #include "db/kirjanpito.h"
-#include "sqlite/sqlitemodel.h"
 #include "laskutus/ryhmalasku/kielidelegaatti.h"
 #include "maaritys/verkkolasku/verkkolaskumaaritys.h"
 #include "pilvi/pilvikysely.h"
@@ -81,6 +80,7 @@ AsiakasToimittajaDlg::~AsiakasToimittajaDlg()
 
 QString AsiakasToimittajaDlg::yToAlv(QString ytunnus)
 {
+    ytunnus = YTunnusValidator::normalisoi(ytunnus);
     if( YTunnusValidator::kelpaako(ytunnus))
         return ytunnus.remove('-').insert(0,"FI");
     return QString();
@@ -133,7 +133,9 @@ void AsiakasToimittajaDlg::tauluun(QVariantMap map)
 
     ui->nimiEdit->setText( map.value("nimi").toString()  );
     ui->maaCombo->setModel( new MaaModel(this));
-    QString maa = map.value("maa","fi").toString();
+    QString maa = MaaModel::instanssi()->maakoodi(map.value("maa","fi").toString());
+    if (maa.isEmpty())
+        maa = "fi";
 
     ui->maaCombo->setCurrentIndex( ui->maaCombo->findData(maa, MaaModel::KoodiRooli));
 
@@ -247,14 +249,11 @@ void AsiakasToimittajaDlg::naytaVerkkolasku()
     bool ytunnari = ui->maaCombo->currentData(MaaModel::KoodiRooli).toString() == "fi" &&
             ui->yEdit->hasAcceptableInput();
 
-    const bool paikallinen = kp()->yhteysModel() == kp()->sqlite();
-    const bool muokattavissa = paikallinen || ytunnari;
-    ui->yensinOhjeLabel->setVisible(!muokattavissa);
-    ui->valittajaEdit->setEnabled(muokattavissa);
-    ui->ovtEdit->setEnabled(muokattavissa);
+    ui->yensinOhjeLabel->setVisible(!ytunnari);
+    ui->valittajaEdit->setEnabled(ytunnari);
+    ui->ovtEdit->setEnabled(ytunnari);
 
-    if (ytunnari && ui->ovtEdit->text().isEmpty() && !ladataan_ && !verkkolaskutietojaMuokattu_
-            && (!paikallinen || kp()->asetukset()->luku("FinvoiceKaytossa") == VerkkolaskuMaaritys::MAVENTA)) {
+    if (ytunnari && ui->ovtEdit->text().isEmpty() && !ladataan_ && !verkkolaskutietojaMuokattu_) {
         QString ovt = "0037" + ui->yEdit->text();
         ovt.remove("-");
         ui->ovtEdit->setText(ovt);

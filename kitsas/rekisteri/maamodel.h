@@ -60,6 +60,7 @@ public:
     QString muotoiltuOsoite(const QVariantMap& kumppani) const;
 
     Maa maaKoodilla(const QString& koodi) const;
+    QString maakoodi(const QString &arvo) const;
 
 private:
     void lataa();

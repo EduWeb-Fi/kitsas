@@ -111,6 +111,19 @@ MaaModel::Maa MaaModel::maaKoodilla(const QString &koodi) const
     return Maa("","","");
 }
 
+QString MaaModel::maakoodi(const QString &arvo) const
+{
+    const QString teksti = arvo.trimmed();
+    const QString koodi = teksti.toLower();
+    for (const Maa &maa : maat_) {
+        if (maa.koodi() == koodi
+                || maa.nimi().compare(teksti, Qt::CaseInsensitive) == 0
+                || maa.englanniksi().compare(teksti, Qt::CaseInsensitive) == 0)
+            return maa.koodi();
+    }
+    return teksti;
+}
+
 void MaaModel::lataa()
 {
     QFile maat(":/rekisteri/maat.csv");

@@ -79,8 +79,10 @@ void RekisteriTuontiDlg::tallennaSeuraava()
         return;
     }
     QVariantMap map = tallennusLista_.takeFirst().toMap();
-    if( !map.contains("maa"))
-        map.insert("maa", ui->maaCombo->currentData(MaaModel::KoodiRooli).toString());
+    if (map.value("maa").toString().trimmed().isEmpty()) {
+        const QString maa = ui->maaCombo->currentData(MaaModel::KoodiRooli).toString();
+        map.insert("maa", maa.isEmpty() ? QStringLiteral("fi") : maa);
+    }
     if( !map.contains("kieli"))
         map.insert("kieli", ui->kieliCombo->currentData().toString());
     QVariantList ryhmat = ui->ryhmaWidget->valitutRyhmat();

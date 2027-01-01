@@ -31,6 +31,7 @@ public:
 
     State validate(QString &input, int &pos) const;
 
+    static QString normalisoi(QString tunnus);
     static QValidator::State kelpo(const QString &input, bool alvkelpaa = false);
     static bool kelpaako(const QString& input, bool alvtunnuksia = false);
 private:

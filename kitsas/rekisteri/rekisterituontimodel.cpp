@@ -21,6 +21,7 @@
 #include <QRegularExpression>
 #include "rekisteri/postinumerot.h"
 #include "asiakastoimittajadlg.h"
+#include "maamodel.h"
 
 RekisteriTuontiModel::RekisteriTuontiModel(QObject *parent)
     : QAbstractTableModel(parent)
@@ -170,7 +171,8 @@ QVariantList RekisteriTuontiModel::lista() const
                 map.insert("kieli", txt);
                 break;
             case MAA:
-                map.insert("maa", txt);
+                if (!txt.trimmed().isEmpty())
+                    map.insert("maa", MaaModel::instanssi()->maakoodi(txt));
                 break;
             case LISATIETO:
                 map.insert("lisatiedot", txt);
@@ -219,8 +221,20 @@ void RekisteriTuontiModel::arvaaSarakkeet()
     QStringList rivi = csv_.value(0);
 
     for(int i=0; i < rivi.count(); i++) {
-        QString txt = rivi.value(i);
-        if( txt.contains("nimi", Qt::CaseInsensitive)) {
+        const QString txt = rivi.value(i).trimmed().toLower();
+        if (txt == "maa" || txt == "maakoodi" || txt == "country" || txt == "country code") {
+            sarakkeet_[i] = MAA;
+            otsikkoja = true;
+        } else if (txt == "y-tunnus" || txt == "ytunnus" || txt == "y tunnus" || txt == "business id") {
+            sarakkeet_[i] = YTUNNUS;
+            otsikkoja = true;
+        } else if (txt == "verkkolaskuosoite" || txt == "ovt") {
+            sarakkeet_[i] = VERKKOLASKUOSOITE;
+            otsikkoja = true;
+        } else if (txt == "verkkolaskuvälittäjä" || txt == "välittäjätunnus" || txt == "operaattori") {
+            sarakkeet_[i] = VERKKOLASKUVALITTAJA;
+            otsikkoja = true;
+        } else if( txt.contains("nimi", Qt::CaseInsensitive)) {
             sarakkeet_[i] = NIMI;
             otsikkoja = true;
         } else if( txt.contains("postiosoite", Qt::CaseInsensitive)) {

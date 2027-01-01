@@ -24,8 +24,26 @@ YTunnusValidator::YTunnusValidator(bool alvtunnuksia, QObject *parent)
 
 }
 
-QValidator::State YTunnusValidator::validate(QString &input, int & /* pos */) const
+QString YTunnusValidator::normalisoi(QString tunnus)
 {
+    tunnus = tunnus.trimmed();
+    if (tunnus.size() == 8 && tunnus.at(7).isDigit())
+        tunnus.insert(7, '-');
+    if (tunnus.size() == 9 && (tunnus.at(7) == QChar(0x2011) || tunnus.at(7) == QChar(0x2013)
+                              || tunnus.at(7) == QChar(0x2212)))
+        tunnus[7] = '-';
+    return tunnus;
+}
+
+QValidator::State YTunnusValidator::validate(QString &input, int &pos) const
+{
+    if (!alvtunnuskelpaa) {
+        const QString tunnus = normalisoi(input);
+        if (tunnus != input) {
+            input = tunnus;
+            pos = input.size();
+        }
+    }
     return kelpo(input, alvtunnuskelpaa);
 }
 
