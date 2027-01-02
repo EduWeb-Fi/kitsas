@@ -88,6 +88,7 @@ private:
     Ui::AsiakasToimittajaDlg *ui;
     int id_ = 0;
     bool ladataan_ = false;
+    bool verkkolaskutietojaMuokattu_ = false;
 };
 
 #endif // TOIMITTAJADLG_H

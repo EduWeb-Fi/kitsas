@@ -3,10 +3,12 @@
 
 #include "db/kirjanpito.h"
 #include "liitecache.h"
+#include "inboxarkisto.h"
 
 #include "liitteetmodel.h"
-#include "db/kirjanpito.h"
-
+#include "sqlite/sqlitemodel.h"
+#include <QCryptographicHash>
+#include <QDir>
 #include <QVariantMap>
 #include <QMessageBox>
 #include <QSettings>
@@ -128,6 +130,9 @@ void Liite::poista()
 {
     if( !liiteId_) return;
 
+    if (qobject_cast<SQLiteModel*>(kp()->yhteysModel()))
+        kp()->settings()->remove(kp()->asetukset()->uid() + "/KirjattavienLahteet/" + QString::number(liiteId_));
+
     KpKysely* poisto = kpk( QString("/liitteet/%1").arg( liiteId_ ), KpKysely::DELETE);
     poisto->kysy();
 
@@ -136,27 +141,81 @@ void Liite::poista()
 
 }
 
-void Liite::poistaInboxistaLisattyTiedosto(const QString& siirtokansio)
+namespace {
+QString inboxAvain(int id, const QString &sha)
 {
-    if( siirtokansio.isEmpty()) {
-        QFile::remove(polku_);
-    } else {
-        QDir kohde(siirtokansio);
-        QFileInfo info(polku_);
-        QString tnimi = info.fileName();
-        // #809 Jos tiedosto on jo, nimetään se hiljaisesti uudelleen
-        for(int yritys=1; kohde.exists(tnimi) && yritys < 1000; yritys++) {
-            tnimi = QString("%1_%2.%3").arg(info.baseName()).arg(yritys).arg(info.completeSuffix());
+    return kp()->asetukset()->uid() + "/KirjattavienLahteet/" + QString::number(id) + "/" + sha;
+}
+}
+
+void Liite::asetaLahdetiedosto(const QByteArray &sisalto)
+{
+    if (!qobject_cast<SQLiteModel*>(kp()->yhteysModel()) || polku_.isEmpty())
+        return;
+    const QString inbox = kp()->settings()->value(kp()->asetukset()->uid() + "/KirjattavienKansio").toString();
+    const QFileInfo info(polku_);
+    if (inbox.isEmpty() || info.absoluteDir() != QDir(inbox) || !info.isFile() || info.isSymLink())
+        return;
+    polku_ = info.absoluteFilePath();
+    lahdetiiviste_ = QCryptographicHash::hash(sisalto, QCryptographicHash::Sha256);
+}
+
+void Liite::arkistoiInboxista(const QVariantList &liitteet, const QString &sarja, int tunniste)
+{
+    if (tunniste <= 0 || !qobject_cast<SQLiteModel*>(kp()->yhteysModel()))
+        return;
+    QSettings *asetukset = kp()->settings();
+    const QString uid = kp()->asetukset()->uid();
+    const QString inbox = asetukset->value(uid + "/KirjattavienKansio").toString();
+    if (inbox.isEmpty())
+        return;
+    const bool siirto = asetukset->value(uid + "/KirjattavienSiirto").toBool();
+    const QString kansio = asetukset->value(uid + "/KirjattavienSiirtoKansio").toString();
+    if (siirto && (kansio.isEmpty() || !QDir(kansio).exists()))
+        return;
+
+    for (const QVariant &liite : liitteet) {
+        const QVariantMap tiedot = liite.toMap();
+        const QString sha = tiedot.value("sha").toString();
+        if (sha.isEmpty())
+            continue;
+        const QString avain = inboxAvain(tiedot.value("id").toInt(), sha);
+        const QVariantMap lahde = asetukset->value(avain).toMap();
+        if (lahde.isEmpty())
+            continue;
+        const QFileInfo info(lahde.value("polku").toString());
+        if (info.absoluteDir() != QDir(inbox))
+            continue;
+        if (!info.exists()) {
+            asetukset->remove(avain);
+            continue;
         }
-        if( QFile::copy( info.absoluteFilePath(), kohde.absoluteFilePath(tnimi) )) {
-            QFile::remove(info.absoluteFilePath());
+        QFile tiedosto(info.absoluteFilePath());
+        QCryptographicHash tiiviste(QCryptographicHash::Sha256);
+        if (info.isSymLink() || !tiedosto.open(QIODevice::ReadOnly) || !tiiviste.addData(&tiedosto)
+                || tiiviste.result() != lahde.value("tiiviste").toByteArray())
+            continue;
+        tiedosto.close();
+
+        if (!siirto) {
+            if (tiedosto.remove())
+                asetukset->remove(avain);
+            continue;
         }
+        if (InboxArkisto::siirra(tiedosto, QDir(kansio), sarja, tunniste))
+            asetukset->remove(avain);
     }
 }
 
 void Liite::liitetty(const QVariant &reply, int lisattyId)
 {
     liiteId_ = lisattyId;
+    // Säilytä odottava siirto paikallisesti myös luonnoksen sulkemisen yli.
+    if (!lahdetiiviste_.isEmpty() && liiteId_ > 0) {
+        const QByteArray sha = QCryptographicHash::hash(*dataPtr(), QCryptographicHash::Sha256).toHex();
+        const QVariantMap lahde{{"polku", polku_}, {"tiiviste", lahdetiiviste_}};
+        kp()->settings()->setValue(inboxAvain(liiteId_, QString::fromLatin1(sha)), lahde);
+    }
     vaihdaTila(LIITETTY);
 
     kp()->liiteCache()->lisaaTallennettu(liiteId_, cache_);
@@ -180,6 +239,8 @@ void Liite::tallennettu(const QVariant *data)
 
 void Liite::tallennusVirhe(int virhe, const QString selitys)
 {
+    if (tila_ == TALLENNETTAVA)
+        emit model_->liitteenTallennusEpaonnistui(virhe);
     QMessageBox::critical(nullptr, tr("Liitteen tallentaminen epäonnistui"),
                                    tr("Liitteen tallentamisessa tapahtui virhe %1 : %2")
                           .arg(virhe).arg(selitys));

@@ -47,6 +47,7 @@ Tosite::Tosite(QObject *parent) :
     connect( viennit_, &TositeViennit::rowsRemoved, this, &Tosite::tarkasta );
     connect( viennit_, &TositeViennit::modelReset, this, &Tosite::tarkasta );    
     connect( liitteet(), &LiitteetModel::liitteetTallennettu, this, &Tosite::liitteetTallennettu, Qt::QueuedConnection);
+    connect(liitteet(), &LiitteetModel::liitteenTallennusEpaonnistui, this, &Tosite::tallennuksessaVirhe);
     connect( liitteet(), &LiitteetModel::kaikkiLiitteetHaettu, this, &Tosite::ladattu, Qt::QueuedConnection);
     connect( liitteet(), &LiitteetModel::hakuVirhe, this, &Tosite::latausvirhe);
 }
@@ -555,27 +556,31 @@ void Tosite::tallennusValmis(QVariant *variant)
     setData(TUNNISTE, map.value( avaimet__.at(TUNNISTE)).toInt());
     asetaSarja(map.value(avaimet__.at(SARJA)).toString());
 
-    if( liitteet()->tallennettaviaLiitteita())
-        liitteet()->tallennaLiitteet( data(ID).toInt() );
-    else {
-        liitteet()->poistaInboxistaLisattyjenTiedostot();
-        muutettu_ = false;
-        emit talletettu( id(), tunniste(), pvm(),
-                         sarja(), tositetila());
-        emit kp()->kirjanpitoaMuokattu();
-    }
-    tallennusKaynnissa_ = false;
+    tallennetutLiitteet_ = map.value("liitteet").toList();
+    if (liitteet()->tallennettaviaLiitteita())
+        liitteet()->tallennaLiitteet(id());
+    else
+        liitteetTallennettu();
 }
 
 void Tosite::tallennuksessaVirhe(int virhe)
 {
-    emit tallennusvirhe(virhe);
+    tallennetutLiitteet_.clear();
     tallennusKaynnissa_ = false;
+    emit tallennusvirhe(virhe);
 }
 
 void Tosite::liitteetTallennettu()
 {
+    if (!tallennusKaynnissa_)
+        return;
+    if (id() > 0 && tositetila() >= KIRJANPIDOSSA && tunniste() > 0)
+        liitteet()->arkistoiInboxista(tallennetutLiitteet_, sarja(), tunniste());
+    tallennetutLiitteet_.clear();
+    tallennusKaynnissa_ = false;
+    muutettu_ = false;
     emit talletettu( id(), tunniste(), pvm(), sarja(), tositetila());
+    emit kp()->kirjanpitoaMuokattu();
 }
 
 void Tosite::laitaTalteen()
@@ -673,5 +678,6 @@ std::map<int,QString> Tosite::avaimet__ = {
     { KOMMENTTI, "kommentti"},
     { KOMMENTIT, "kommentit"},
     { TILIOTERIVI, "tilioterivi"},
-    { MAVENTAID, "maventaid"}
+    { MAVENTAID, "maventaid"},
+    { EWFINVOICE, "ewFinvoice"}
 };

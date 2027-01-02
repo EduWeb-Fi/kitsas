@@ -3,7 +3,6 @@
 
 #include "db/kirjanpito.h"
 #include "pilvi/pilvimodel.h"
-#include "pilvi/paivitysinfo.h"
 #include "maaritys/tilikarttapaivitys.h"
 #include "alv/alvilmoitustenmodel.h"
 #include "sqlite/sqlitemodel.h"
@@ -18,7 +17,6 @@ AloitusBrowser::AloitusBrowser(QWidget* parent) :
     QTextBrowser(parent)
 {
     setOpenLinks(false);
-    connect( kp()->pilvi()->paivitysInfo(), &PaivitysInfo::infoSaapunut, this, &AloitusBrowser::naytaPaivitetty );
     connect( kp()->alvIlmoitukset()->kaudet(), &AlvKaudet::haettu, this, &AloitusBrowser::paivita);
 }
 
@@ -70,8 +68,6 @@ void AloitusBrowser::paivitaAvattu()
         txt.append( vinkit_.toHtml() );
     } else {
         paivitaVinkit();
-        if( !qApp->property("demo").toBool())
-            txt.append( kp()->pilvi()->paivitysInfo()->toHtml() );
 
         const int saldoja = saldot_.count();
         if( saldoja == 0) {
@@ -492,7 +488,7 @@ void AloitusBrowser::naytaTervetuloa()
     paivitaTestiVinkki();
 
     if( !qApp->property("demo").toBool())
-        teksti.replace("<INFO>", kp()->pilvi()->paivitysInfo()->toHtml() + vinkit_.toHtml() );
+        teksti.replace("<INFO>", vinkit_.toHtml() );
 
     setHtml( teksti );
 }

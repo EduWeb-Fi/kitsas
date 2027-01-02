@@ -2,6 +2,7 @@
 #define LIITE_H
 
 #include <QObject>
+#include <QVariant>
 
 #include "cacheliite.h"
 class LiitteetModel;
@@ -37,7 +38,8 @@ public:
     void tallenna(int tositeId);
     void poista();
 
-    void poistaInboxistaLisattyTiedosto(const QString &siirtokansio);
+    void asetaLahdetiedosto(const QByteArray &sisalto);
+    static void arkistoiInboxista(const QVariantList &liitteet, const QString &sarja, int tunniste);
 
 
 protected:
@@ -58,6 +60,7 @@ protected:
     QString rooli_;
     QString tyyppi_;
     QString polku_;
+    QByteArray lahdetiiviste_;
     LiiteTila tila_ = HAETAAN;
     CacheLiite* cache_ = nullptr;
 };

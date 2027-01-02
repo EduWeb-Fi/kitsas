@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/finvoice">
+        <file>Finvoice3.0.xsd</file>
+    </qresource>
+</RCC>

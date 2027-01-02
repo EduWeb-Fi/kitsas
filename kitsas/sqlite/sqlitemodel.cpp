@@ -21,6 +21,7 @@
 #include "sqlitealustaja.h"
 
 #include <QSettings>
+#include <QDir>
 #include <QImage>
 #include <QMessageBox>
 #include <QDebug>
@@ -118,6 +119,8 @@ QVariant SQLiteModel::data(const QModelIndex &index, int role) const
         else
             return QPixmap::fromImage(image);
     }
+    case Qt::ToolTipRole:
+    case Qt::AccessibleDescriptionRole:
     case PolkuRooli:
         {
             QString polku = map.value("polku").toString();
@@ -125,7 +128,7 @@ QVariant SQLiteModel::data(const QModelIndex &index, int role) const
             QDir portableDir( kp()->portableDir() );
             if( !kp()->portableDir().isEmpty())
                 polku = QDir::cleanPath(portableDir.absoluteFilePath(polku));
-            return polku;
+            return role == PolkuRooli ? polku : QDir::toNativeSeparators(polku);
         }
     }
     if( role == Qt::ForegroundRole) {

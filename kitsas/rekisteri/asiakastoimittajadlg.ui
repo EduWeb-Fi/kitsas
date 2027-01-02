@@ -336,10 +336,13 @@
           </sizepolicy>
          </property>
          <property name="styleSheet">
-          <string notr="true">background-color: rgb(255, 255, 0);</string>
+          <string notr="true">background-color: rgb(255, 255, 0); color: rgb(0, 0, 0);</string>
          </property>
          <property name="text">
-          <string>Syötä ensin y-tunnus perustietoihin</string>
+          <string>Valitse maaksi Suomi ja syötä kelvollinen Y-tunnus perustietoihin.</string>
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
          </property>
         </widget>
        </item>

@@ -42,12 +42,7 @@ Kielet::Kielet(const QString &tiedostonnimi)
             kaannokset_[iter.key()].insert(kiter.key(), kiter.value().toString());
         }
     }
-    QStringList systeemiKielet = QLocale::system().uiLanguages();
-    QString systeemiKieli = systeemiKielet.value(0).contains("sv") ? "sv" : "fi";
-    QSettings settings;
-    QString valintaKieli = settings.value("uiKieli").toString();
-
-    valitseUiKieli(valintaKieli.isEmpty() ? systeemiKieli : valintaKieli );
+    valitseUiKieli("fi");
 
     qApp->installTranslator(&appTranslator_);    
     qApp->installTranslator(&qtBaseTranslator_);

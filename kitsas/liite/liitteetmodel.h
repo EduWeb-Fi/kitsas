@@ -42,7 +42,7 @@ public:
 
     int tallennettaviaLiitteita() const;
     void tallennaLiitteet(int tositeId);
-    void poistaInboxistaLisattyjenTiedostot();
+    void arkistoiInboxista(const QVariantList &liitteet, const QString &sarja, int tunniste);
 
     void nayta(int indeksi);
     int naytettavaIndeksi() const { return naytettavaIndeksi_; }
@@ -64,6 +64,8 @@ public:
 protected:
     void valimuistiLiite(int liiteId);
     void naytaKayttajalle();
+    void suljePdf();
+    void tyhjennaLiitteet();
 
     void pdfTilaVaihtui(QPdfDocument::Status status);
     void tuoLiite(const QString &tyyppi, const QByteArray &sisalto);
@@ -80,6 +82,7 @@ signals:
     void liitteetTallennettu();    
 
     void liitettaTallennetaan(bool tallennetaanko);
+    void liitteenTallennusEpaonnistui(int virhe);
 
     void tuonti(const QVariantMap& data);
     void ocrKaynnissa(bool onko);

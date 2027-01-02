@@ -19,6 +19,8 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QPdfDocument>
+#include <QPdfSelection>
+#include <QBuffer>
 #include <QTemporaryDir>
 
 #include "db/kirjanpito.h"
@@ -30,6 +32,16 @@
 #include "laskutus/tulostus/laskunalaosa.h"
 #include "model/lasku.h"
 #include "raportti/raportinkirjoittaja.h"
+#ifdef Q_OS_WIN
+#include "finvoice/finvoice.h"
+#include "finvoice/vienti.h"
+#include "laskutus/tulostus/laskuntulostaja.h"
+#include "db/tositetyyppimodel.h"
+#include "model/tositerivit.h"
+#include "kitsas.h"
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#include <miniz.h>
+#endif
 
 namespace {
 
@@ -84,6 +96,9 @@ private slots:
     void tyhjatAlueet();
     void alvLaskelma_data();
     void alvLaskelma();
+#ifdef Q_OS_WIN
+    void finvoiceLaskukuva();
+#endif
 
 private:
     void lataaAsetukset(bool tilisiirto, bool pitkat);
@@ -186,6 +201,73 @@ void LaskuViivakoodiTesti::alvLaskelma()
 
     tarkistaViivakoodi(polku, 0, 210);
 }
+
+#ifdef Q_OS_WIN
+void LaskuViivakoodiTesti::finvoiceLaskukuva()
+{
+    kp()->asetukset()->lataa({
+        {"Nimi", "Esimerkki Oy"}, {"Ytunnus", "1234567-1"}, {"AlvVelvollinen", "ON"},
+        {"Katuosoite", "Katu 1"}, {"Kaupunki", "Helsinki"}, {"Postinumero", "00100"},
+        {"LaskuIbanit", IBAN}, {"LaskuTilisiirto", "ON"}
+    });
+    kp()->tilit()->lataa({QVariantMap{{"numero", 1910}, {"tyyppi", "ARP"}, {"iban", IBAN}}});
+    Tosite tosite;
+    tosite.asetaTyyppi(TositeTyyppi::MYYNTILASKU);
+    tosite.asetaPvm(QDate(2026, 1, 2));
+    tosite.asetaLaskupvm(QDate(2026, 1, 1));
+    tosite.asetaErapvm(QDate(2026, 1, 15));
+    tosite.asetaViite(QString("1232"));
+    tosite.asetaKumppani(QVariantMap{
+        {"nimi", "Ostaja Oy"}, {"maa", "fi"}, {"osoite", "Katu 2"},
+        {"kaupunki", "Helsinki"}, {"postinumero", "00200"},
+        {"ovt", "003712345678"}, {"operaattori", "003723327487"}
+    });
+    auto &lasku = tosite.lasku();
+    lasku.setNumero("1001");
+    lasku.setKieli("FI");
+    lasku.setLaskunpaiva(tosite.laskupvm());
+    lasku.setErapaiva(tosite.erapvm());
+    lasku.setViite(ViiteNumero(tosite.viite()));
+    lasku.setSumma(Euro(12550));
+    TositeRivi rivi;
+    rivi.setNimike("Työ");
+    rivi.setANetto(100);
+    rivi.setAlvKoodi(AlvKoodi::MYYNNIT_NETTO);
+    rivi.setAlvProsentti(25.5);
+    tosite.rivit()->lisaaRivi(rivi);
+
+    auto tiedot = Finvoice::laskutiedot(tosite);
+    tiedot.myyja.osoite = "003712345671";
+    tiedot.myyja.valittaja = "003723327487";
+    const auto tulos = Finvoice::kirjoita(tiedot);
+    QVERIFY2(tulos.virhe.isEmpty(), qPrintable(tulos.virhe));
+    QVERIFY(tulos.xml.contains("20260101</InvoiceDate>"));
+    QVERIFY(tulos.xml.contains("125,50</InvoiceTotalVatIncludedAmount>"));
+    const auto pdf = LaskunTulostaja(kp()).pdf(tosite);
+    QTemporaryDir kansio;
+    QVERIFY(kansio.isValid());
+    const auto polku = kansio.filePath("lasku.zip");
+    QVERIFY(Finvoice::tallennaZip(polku, tiedot.numero, tulos.xml, pdf).isEmpty());
+    QFile tiedosto(polku);
+    QVERIFY(tiedosto.open(QIODevice::ReadOnly));
+    const auto zip = tiedosto.readAll();
+    mz_zip_archive paketti{};
+    QVERIFY(mz_zip_reader_init_mem(&paketti, zip.constData(), zip.size(), 0));
+    const int indeksi = mz_zip_reader_locate_file(&paketti, "lasku-1001.pdf", nullptr, 0);
+    QVERIFY(indeksi >= 0);
+    QByteArray kuva(pdf.size(), Qt::Uninitialized);
+    QVERIFY(mz_zip_reader_extract_to_mem(&paketti, indeksi, kuva.data(), kuva.size(), 0));
+    QVERIFY(mz_zip_reader_end(&paketti));
+    QCOMPARE(kuva, pdf);
+    QBuffer puskuri(&kuva);
+    QVERIFY(puskuri.open(QIODevice::ReadOnly));
+    QPdfDocument dokumentti;
+    dokumentti.load(&puskuri);
+    QTRY_COMPARE(dokumentti.status(), QPdfDocument::Status::Ready);
+    QVERIFY(dokumentti.pageCount() > 0);
+    QVERIFY(dokumentti.getAllText(0).text().contains("1001"));
+}
+#endif
 
 void LaskuViivakoodiTesti::lataaAsetukset(bool tilisiirto, bool pitkat)
 {

@@ -58,6 +58,9 @@ AsiakasToimittajaDlg::AsiakasToimittajaDlg(QWidget *parent) :
     connect( ui->kaupunkiEdit, &QLineEdit::textChanged, this, &AsiakasToimittajaDlg::taydennaLaskutavat);
     connect( ui->ovtEdit, &QLineEdit::editingFinished, this, &AsiakasToimittajaDlg::taydennaLaskutavat);
     connect( ui->valittajaEdit, &QLineEdit::editingFinished, this, &AsiakasToimittajaDlg::taydennaLaskutavat);
+    connect(ui->ovtEdit, &QLineEdit::textEdited, this, [this] { verkkolaskutietojaMuokattu_ = true; });
+    connect(ui->valittajaEdit, &QLineEdit::textEdited, this, [this] { verkkolaskutietojaMuokattu_ = true; });
+    connect(ui->yEdit, &QLineEdit::textEdited, this, &AsiakasToimittajaDlg::naytaVerkkolasku);
     connect( ui->osastoLista, &QListWidget::itemClicked, this, &AsiakasToimittajaDlg::osastoValittu);
 
     connect( ui->haeNappi, &QPushButton::clicked, this, &AsiakasToimittajaDlg::haeNimella);
@@ -77,6 +80,7 @@ AsiakasToimittajaDlg::~AsiakasToimittajaDlg()
 
 QString AsiakasToimittajaDlg::yToAlv(QString ytunnus)
 {
+    ytunnus = YTunnusValidator::normalisoi(ytunnus);
     if( YTunnusValidator::kelpaako(ytunnus))
         return ytunnus.remove('-').insert(0,"FI");
     return QString();
@@ -123,12 +127,15 @@ void AsiakasToimittajaDlg::lataa(int id)
 void AsiakasToimittajaDlg::tauluun(QVariantMap map)
 {
     ladataan_ = true;
+    verkkolaskutietojaMuokattu_ = false;
 
     id_ = map.value("id").toInt();
 
     ui->nimiEdit->setText( map.value("nimi").toString()  );
     ui->maaCombo->setModel( new MaaModel(this));
-    QString maa = map.value("maa","fi").toString();
+    QString maa = MaaModel::instanssi()->maakoodi(map.value("maa","fi").toString());
+    if (maa.isEmpty())
+        maa = "fi";
 
     ui->maaCombo->setCurrentIndex( ui->maaCombo->findData(maa, MaaModel::KoodiRooli));
 
@@ -246,7 +253,7 @@ void AsiakasToimittajaDlg::naytaVerkkolasku()
     ui->valittajaEdit->setEnabled(ytunnari);
     ui->ovtEdit->setEnabled(ytunnari);
 
-    if( ytunnari && ui->ovtEdit->text().isEmpty() && !ladataan_) {
+    if (ytunnari && ui->ovtEdit->text().isEmpty() && !ladataan_ && !verkkolaskutietojaMuokattu_) {
         QString ovt = "0037" + ui->yEdit->text();
         ovt.remove("-");
         ui->ovtEdit->setText(ovt);
@@ -327,7 +334,8 @@ void AsiakasToimittajaDlg::maventalookupSaapuu(QVariant* data) {
             continue;
         }
 
-        if( ui->valittajaEdit->text().isEmpty()) {
+        if (!verkkolaskutietojaMuokattu_ && ui->valittajaEdit->text().isEmpty()
+                && (ui->ovtEdit->text().isEmpty() || ui->ovtEdit->text() == ovt)) {
             ui->ovtEdit->setText(ovt);
             ui->valittajaEdit->setText(valittaja);
         }
@@ -451,6 +459,7 @@ void AsiakasToimittajaDlg::maaMuuttui()
     if(ui->alvEdit->isVisible() && ui->alvEdit->text().length() < 3)
         ui->alvEdit->setText( alvReg.left(2) );
     ui->alvEdit->setValidator( new QRegularExpressionValidator(QRegularExpression( alvReg ), this) );
+    naytaVerkkolasku();
 }
 
 void AsiakasToimittajaDlg::haeToimipaikka()

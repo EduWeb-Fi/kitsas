@@ -1,3 +1,9 @@
+win32 {
+    include(finvoice/finvoice.pri)
+    SOURCES += $$PWD/finvoice/vienti.cpp
+    HEADERS += $$PWD/finvoice/vienti.h
+}
+
 SOURCES += \
     $$PWD/aloitussivu/aloitusbrowser.cpp \
     $$PWD/aloitussivu/aloitusinfo.cpp \
@@ -29,6 +35,7 @@ SOURCES += \
     $$PWD/apuri/tiliote/tilioteharmaarivi.cpp \
     $$PWD/apuri/tiliote/tiliotekirjaaja.cpp \
     $$PWD/apuri/tiliote/tiliotekirjausrivi.cpp \
+    $$PWD/apuri/tiliote/tiliotemaksuproxy.cpp \
     $$PWD/apuri/tiliote/tiliotemodel.cpp \
     $$PWD/apuri/tiliote/tilioterivi.cpp \
     $$PWD/apuri/tiliote/tilioteviennit.cpp \
@@ -464,6 +471,7 @@ HEADERS += \
     $$PWD/apuri/tiliote/tilioteharmaarivi.h \
     $$PWD/apuri/tiliote/tiliotekirjaaja.h \
     $$PWD/apuri/tiliote/tiliotekirjausrivi.h \
+    $$PWD/apuri/tiliote/tiliotemaksuproxy.h \
     $$PWD/apuri/tiliote/tiliotemodel.h \
     $$PWD/apuri/tiliote/tilioterivi.h \
     $$PWD/apuri/tiliote/tilioteviennit.h \
@@ -565,6 +573,7 @@ HEADERS += \
     $$PWD/laskutus/yksikkomodel.h \
     $$PWD/liite/kuvaliitewidget.h \
     $$PWD/liite/liite.h \
+    $$PWD/liite/inboxarkisto.h \
     $$PWD/liite/liitteetmodel.h \
     $$PWD/liite/liitteetview.h \
     $$PWD/liite/naytaliitewidget.h \
@@ -844,6 +853,7 @@ HEADERS += \
     arkisto/budjettidlg.h \
     arkisto/budjettikohdennusproxy.h \
     versio.h \
+    ewversio.h \
     raportti/budjettivertailu.h \
     alv/alvilmoitusdialog.h \
     alv/alvilmoitustenmodel.h \
