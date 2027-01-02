@@ -220,6 +220,7 @@ private:
 
     bool resetointiKaynnissa_ = false;
     bool tallennusKaynnissa_ = false;
+    QVariantList tallennetutLiitteet_;
 
     static std::map<int,QString> avaimet__;
 };

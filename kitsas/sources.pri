@@ -573,6 +573,7 @@ HEADERS += \
     $$PWD/laskutus/yksikkomodel.h \
     $$PWD/liite/kuvaliitewidget.h \
     $$PWD/liite/liite.h \
+    $$PWD/liite/inboxarkisto.h \
     $$PWD/liite/liitteetmodel.h \
     $$PWD/liite/liitteetview.h \
     $$PWD/liite/naytaliitewidget.h \

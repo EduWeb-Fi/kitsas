@@ -42,7 +42,7 @@ public:
 
     int tallennettaviaLiitteita() const;
     void tallennaLiitteet(int tositeId);
-    void poistaInboxistaLisattyjenTiedostot();
+    void arkistoiInboxista(const QVariantList &liitteet, const QString &sarja, int tunniste);
 
     void nayta(int indeksi);
     int naytettavaIndeksi() const { return naytettavaIndeksi_; }
@@ -82,6 +82,7 @@ signals:
     void liitteetTallennettu();    
 
     void liitettaTallennetaan(bool tallennetaanko);
+    void liitteenTallennusEpaonnistui(int virhe);
 
     void tuonti(const QVariantMap& data);
     void ocrKaynnissa(bool onko);

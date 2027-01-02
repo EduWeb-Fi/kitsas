@@ -20,6 +20,7 @@
 #include "kitsas.h"
 
 #include "model/tosite.h"
+#include "liite/liite.h"
 #include "db/kirjanpito.h"
 #include "db/tositetyyppimodel.h"
 
@@ -30,6 +31,7 @@
 #include <QSqlError>
 #include <QDebug>
 #include <QRegularExpression>
+#include <QScopeGuard>
 
 TositeRoute::TositeRoute(SQLiteModel *model) :
     SQLiteRoute(model, "/tositteet")
@@ -124,18 +126,21 @@ QVariant TositeRoute::patch(const QString &polku, const QVariant &data)
     int tila = map.value("tila").toInt();
 
     // Haetaan tunniste
-    db().transaction();
+    if (!db().transaction())
+        throw SQLiteVirhe(db().lastError().text());
+    auto peruutus = qScopeGuard([this] { db().rollback(); });
     QSqlQuery kysely(db());
     int tunniste = 0;
+    QString sarja;
 
     kysely.exec(QString("SELECT tunniste, pvm, sarja FROM Tosite WHERE id=%1").arg(tositeid));
     if( kysely.next() ) {
+        sarja = kysely.value(2).toString();
         if( kysely.value(0).toInt())
             tunniste = kysely.value(0).toInt();
         else if( tila >= Tosite::KIRJANPIDOSSA) {
             QDate pvm = kysely.value(1).toDate();
             Tilikausi kausi = kp()->tilikaudet()->tilikausiPaivalle(pvm);
-            QString sarja = kysely.value(2).toString();
             if( sarja.isEmpty()) {
                 kysely.exec(QString("SELECT MAX(tunniste) FROM Tosite WHERE pvm BETWEEN '%1' AND '%2' AND sarja IS NULL")
                             .arg( kausi.alkaa().toString(Qt::ISODate) ).arg( kausi.paattyy().toString( Qt::ISODate )) );
@@ -159,9 +164,15 @@ QVariant TositeRoute::patch(const QString &polku, const QVariant &data)
     kysely.addBindValue(tositeid);
     kysely.addBindValue(tila);
     kysely.addBindValue(mapToJson(map));
-    kysely.exec();
-
-    db().commit();
+    if (!kysely.exec())
+        throw SQLiteVirhe(kysely);
+    if (!db().commit())
+        throw SQLiteVirhe(db().lastError().text());
+    peruutus.dismiss();
+    if (tila >= Tosite::KIRJANPIDOSSA && tunniste > 0) {
+        kysely.exec(QString("SELECT id, sha FROM Liite WHERE tosite=%1").arg(tositeid));
+        Liite::arkistoiInboxista(resultList(kysely), sarja, tunniste);
+    }
     return QVariant();
 
 }
@@ -192,7 +203,9 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
     QByteArray lokiin = QJsonDocument::fromVariant(pyynto).toJson(QJsonDocument::Compact);
 
     QSqlQuery kysely(db());
-    db().transaction();
+    if (!db().transaction())
+        throw SQLiteVirhe(db().lastError().text());
+    auto peruutus = qScopeGuard([this] { db().rollback(); });
 
     QDate pvm = map.take("pvm").toDate();
     int tyyppi = map.take("tyyppi").toInt();
@@ -293,7 +306,8 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
     tositelisays.addBindValue(erapvm);
     tositelisays.addBindValue(viitenro);
     tositelisays.addBindValue( mapToJson(map) );
-    tositelisays.exec();
+    if (!tositelisays.exec())
+        throw SQLiteVirhe(tositelisays);
 
 
     int tositeId = paivitettavanTositeId ? paivitettavanTositeId : tositelisays.lastInsertId().toInt();
@@ -335,7 +349,6 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
 
         if( vientiid ) {
             if( !vanhatviennit.contains(vientiid)) {
-                db().rollback();
                 throw SQLiteVirhe("Virheellinen viennin id", 206);
             }
             vanhatviennit.remove(vientiid);
@@ -371,35 +384,42 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
         kysely.addBindValue( vientityyppi );
         kysely.addBindValue( arkistotunnus );
 
-        kysely.exec();                
+        if (!kysely.exec())
+            throw SQLiteVirhe(kysely);
 
 
         if( !vientiid)
             vientiid = kysely.lastInsertId().toInt();
 
         // Uusi erä käyttöön
-        if( eraid == Kitsas::UUSI_ERA)
-            kysely.exec(QString("UPDATE Vienti SET eraid=%1 WHERE id=%1").arg(vientiid) );
+        if (eraid == Kitsas::UUSI_ERA &&
+                !kysely.exec(QString("UPDATE Vienti SET eraid=%1 WHERE id=%1").arg(vientiid)))
+            throw SQLiteVirhe(kysely);
 
-        if( vientiid )
-            kysely.exec(QString("DELETE FROM Merkkaus WHERE vienti=%1").arg(vientiid));
+        if (vientiid && !kysely.exec(QString("DELETE FROM Merkkaus WHERE vienti=%1").arg(vientiid)))
+            throw SQLiteVirhe(kysely);
 
         // Merkkaukset
         for(const auto& merkkaus : merkkaukset) {
-            kysely.exec(QString("INSERT INTO Merkkaus(vienti,kohdennus) VALUES (%1,%2)")
-                        .arg(vientiid)
-                        .arg(merkkaus.toInt()));
+            if (!kysely.exec(QString("INSERT INTO Merkkaus(vienti,kohdennus) VALUES (%1,%2)")
+                             .arg(vientiid).arg(merkkaus.toInt())))
+                throw SQLiteVirhe(kysely);
         }
 
     }
 
     // Kiinnitetään esilähetetyt liitteet
-    for(const auto& liite : liita)
-        kysely.exec(QString("UPDATE Liite SET tosite=%1 WHERE id=%2")
-                    .arg(tositeId).arg(liite.toInt()) );
+    for (const auto &liite : liita) {
+        if (!kysely.exec(QString("UPDATE Liite SET tosite=%1 WHERE id=%2")
+                         .arg(tositeId).arg(liite.toInt())))
+            throw SQLiteVirhe(kysely);
+        if (kysely.numRowsAffected() != 1)
+            throw SQLiteVirhe("Liitettä ei löydy");
+    }
 
-    if( paivitettavanTositeId )
-        kysely.exec(QString("DELETE FROM Rivi WHERE tosite=%1").arg(paivitettavanTositeId));
+    if (paivitettavanTositeId &&
+            !kysely.exec(QString("DELETE FROM Rivi WHERE tosite=%1").arg(paivitettavanTositeId)))
+        throw SQLiteVirhe(kysely);
 
     kysely.prepare("INSERT INTO Rivi(tosite,rivi,tuote,myyntikpl,ostokpl, ahinta, json) VALUES (?,?,?,?,?,?,?) ");
     for(int rivi=0; rivi < rivit.count(); rivi++)
@@ -412,13 +432,16 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
         kysely.addBindValue(rmap.take("ostokpl").toDouble());
         kysely.addBindValue(rmap.take("ahinta").toDouble());
         kysely.addBindValue( mapToJson(rmap) );
-        kysely.exec();
+        if (!kysely.exec())
+            throw SQLiteVirhe(kysely);
     }
 
 
     // Poistettujen poistamiset
-    for(int poistoid : vanhatviennit)
-        kysely.exec(QString("DELETE FROM Vienti WHERE id=%1").arg(poistoid));
+    for (int poistoid : vanhatviennit) {
+        if (!kysely.exec(QString("DELETE FROM Vienti WHERE id=%1").arg(poistoid)))
+            throw SQLiteVirhe(kysely);
+    }
 
 
     // Lisätään lokitieto
@@ -426,10 +449,11 @@ int TositeRoute::lisaaTaiPaivita(const QVariant pyynto, const int paivitettavanT
     kysely.addBindValue(tositeId);
     kysely.addBindValue(tila);
     kysely.addBindValue(lokiin);
-    kysely.exec();
-
-
-    db().commit();
+    if (!kysely.exec())
+        throw SQLiteVirhe(kysely);
+    if (!db().commit())
+        throw SQLiteVirhe(db().lastError().text());
+    peruutus.dismiss();
     return tositeId;
 }
 
@@ -480,7 +504,7 @@ QVariant TositeRoute::hae(int tositeId)
     tosite.insert("viennit", viennit);
 
     // Liitteet
-    kysely.exec(QString("SELECT id, nimi, roolinimi, tyyppi, json FROM Liite WHERE tosite=%1").arg(tositeId));
+    kysely.exec(QString("SELECT id, nimi, roolinimi, tyyppi, json, sha FROM Liite WHERE tosite=%1 ORDER BY id").arg(tositeId));
     tosite.insert("liitteet", resultList(kysely));
 
     // Rivit

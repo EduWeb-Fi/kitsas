@@ -126,7 +126,7 @@ Copy-Item -LiteralPath (Join-Path $env:KITSAS_MINIZ_DIR 'LICENSE') -Destination 
 # Run the upstream QtTest projects with Qt 6-compatible declarations.
 $env:QT_QPA_PLATFORM = 'offscreen'
 try {
-    foreach ($test in @('eurotest', 'tositerivitesti', 'viitetesti', 'ValidatorTest', 'KieliTesti', 'code128testi', 'laskuviivakoodi')) {
+    foreach ($test in @('eurotest', 'tositerivitesti', 'viitetesti', 'ValidatorTest', 'KieliTesti', 'code128testi', 'laskuviivakoodi', 'inboxarkisto')) {
         $flags = if ($test -eq 'laskuviivakoodi') { $openJpegFlags } else { @() }
         $testExe = Build-Project "unittest/$test/$test.pro" $flags
         if ($test -eq 'laskuviivakoodi') {

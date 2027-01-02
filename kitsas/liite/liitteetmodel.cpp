@@ -2,6 +2,7 @@
 #include "db/kirjanpito.h"
 #include "liite/cacheliite.h"
 #include "liite/liitecache.h"
+#include "liite/inboxarkisto.h"
 
 #include "model/tosite.h"
 #include "pilvi/pilvimodel.h"
@@ -181,6 +182,7 @@ bool LiitteetModel::lisaaHeti(QByteArray liite, const QString &polku)
         return false;
 
     Liite* uusiLiite = new Liite(this, sisalto, polku);
+    uusiLiite->asetaLahdetiedosto(liite);
     if( uusiLiite->tyyppi() == "application/octet-stream" && !sisalto.startsWith("Laatija:;")) {
         if(QMessageBox::question(nullptr, tr("Liitetiedoston tyyppiä ei tueta"),
                               tr("Tätä liitetiedostoa ei voi välttämättä näyttää Kitsaalla eikä sisällyttää arkistoon.\n"
@@ -261,18 +263,28 @@ void LiitteetModel::tallennaLiitteet(int tositeId)
     }
 }
 
-void LiitteetModel::poistaInboxistaLisattyjenTiedostot()
+void LiitteetModel::arkistoiInboxista(const QVariantList &liitteet, const QString &sarja, int tunniste)
 {
-    const QString inbox = kp()->settings()->value( kp()->asetukset()->uid() + "/KirjattavienKansio" ).toString();
-    if( inbox.isEmpty()) return;
+    if (!qobject_cast<PilviModel*>(kp()->yhteysModel())) {
+        Liite::arkistoiInboxista(liitteet, sarja, tunniste);
+        return;
+    }
 
-    const bool siirto = kp()->settings()->value( kp()->asetukset()->uid() + "/KirjattavienSiirto" ).toBool();
-    const QString siirtoKansio = siirto ? kp()->settings()->value( kp()->asetukset()->uid() + "/KirjattavienSiirtoKansio" ).toString() : QString();
-
-    for(auto ptr: liitteet_) {
-        if( ptr->tila() == Liite::LIITETTY && ptr->polku().startsWith(inbox)) {
-            ptr->poistaInboxistaLisattyTiedosto(siirtoKansio);
-        }
+    const QString uid = kp()->asetukset()->uid();
+    const QString inbox = kp()->settings()->value(uid + "/KirjattavienKansio").toString();
+    if (inbox.isEmpty())
+        return;
+    const bool siirto = kp()->settings()->value(uid + "/KirjattavienSiirto").toBool();
+    const QString kansio = kp()->settings()->value(uid + "/KirjattavienSiirtoKansio").toString();
+    for (const auto liite : liitteet_) {
+        const QFileInfo info(liite->polku());
+        if (liite->tila() != Liite::LIITETTY || info.absoluteDir() != QDir(inbox))
+            continue;
+        QFile tiedosto(info.absoluteFilePath());
+        if (!siirto)
+            tiedosto.remove();
+        else if (!kansio.isEmpty())
+            InboxArkisto::siirraNimella(tiedosto, QDir(kansio), info.fileName());
     }
 }
 
